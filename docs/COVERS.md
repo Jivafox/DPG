@@ -1,29 +1,33 @@
 # 工具封面替换
 
-每个工具的封面默认放在 `tools/<slug>/assets/cover.png`，首页会实际读取这张图片。
+每个工具的封面放在 `tools/<slug>/assets/` 下，由 tool.json 的 `cover` 字段指定，首页会实际读取这张图片。
 
 | 工具 | 替换路径 |
 | --- | --- |
-| ASCII I | `tools/ascii-studio/assets/cover.png` |
-| ASCII II | `tools/ascii-motion/assets/cover.png` |
-| Seal | `tools/wax-seal/assets/cover.png` |
-| Gradient I | `tools/gradient/assets/cover.png` |
-| Gradient II | `tools/gradient-curves/assets/cover.png` |
-| Geometry | `tools/geometry/assets/cover.png` |
+| ASCII I | `tools/ascii-studio/assets/cover.webp` |
+| ASCII II | `tools/ascii-motion/assets/cover.webp` |
+| Seal | `tools/wax-seal/assets/cover.webp` |
+| Gradient I | `tools/gradient/assets/cover.webp` |
+| Gradient II | `tools/gradient-curves/assets/cover.webp` |
+| Geometry | `tools/geometry/assets/cover.webp` |
 | Sphere | `tools/sphere/assets/cover.png` |
-| Pixel | `tools/pixel/assets/cover.png` |
+| Pixel | `tools/pixel/assets/cover.webp` |
 
-当前八张封面尺寸均为 800 × 600px；直接替换对应 PNG 即可。封面是一张“作品图”：用该工具实际生成的画面，不叠加工具名、标语等说明文字（名称已显示在封面下方）。需要素材的工具（ASCII I、Pixel）用本站其他工具的产物作输入，不引入外部图片；Seal 的印文属于作品本身。首页把封面作为文件缩略图显示。缩略图按目录顺序轮流取横（4:3）、方（1:1）、竖（4:5）三种形状并居中裁切，方形与竖版会裁掉左右两侧，主体请留在中间约一半宽度内。
+封面是一张“作品图”，由站点所有者制作并提供，可以带作品标题；Seal 的封面是透明底的印章，直接落在邮票纸面上（投影已烘焙进图片）。首页把封面作为邮票画面显示：画面的宽高比取自图片本身，限制在竖 4:5 到横 8:5 之间，在此范围内不裁切，超出时才居中裁切；越接近竖版，邮票越窄，各枚画面的高度大致相当。
+
+邮票的纸色与版式默认按位置轮换；封面与轮到的纸色不搭时，在 `site/styles/app.css` 里按工具单独指定纸色（目前是 ASCII II、Gradient II、Sphere）。满幅的渐变或色块封面（ASCII II、Gradient I、Gradient II、Geometry）有一个角向纸面淡出，淡出的角同样在该文件里按工具指定。换封面后若主色变了，由协作者一并调整。
+
+当前封面为宽 800px 左右的 WebP（Sphere 沿用 v0.3.0 的 640 × 480px PNG）。
 
 替换步骤：
 
-1. 准备可公开的 PNG 图片，先在仓库外检查图片可见内容及元数据。
-2. 覆盖对应工具的 `assets/cover.png`，保持路径和文件名不变。
+1. 准备可公开的图片，先在仓库外检查图片可见内容及元数据。原图交给协作者即可：协作者把它缩到宽约 800px、转成 WebP，透明底的图裁掉四周空白并加投影。
+2. 覆盖表中对应路径的文件，保持路径和文件名不变；格式变化时同步修改 tool.json 的 cover 字段。
 3. 运行 `npm run build`，刷新本地首页；仍看到旧图时强制刷新。不要修改 dist 中的副本，下一次构建会覆盖它。
 
-推荐 800 × 600px 或更大的 4:3 图片；主体留在中间，四周留出余量。卡片在不同屏幕宽度下会居中裁切，不会拉伸。图片只用于工具卡片，不改变工具运行画面。
+图片只用于首页邮票，不改变工具运行画面。
 
-已配置的工具无需修改任何代码或 JSON。新增工具时由协作者提供默认封面，并在 tool.json 设置 `"cover": "assets/cover.png"`。如果想使用 JPG、WebP、SVG 或 AVIF，提供图片后由协作者同步修改 cover 字段；不要只改文件扩展名来伪装格式。
+新增工具时由协作者提供默认封面，并在 tool.json 设置 `"cover": "assets/cover.png"`。如果想使用 JPG、WebP、SVG 或 AVIF，提供图片后由协作者同步修改 cover 字段；不要只改文件扩展名来伪装格式。
 
 构建会将 cover 字段写入 catalog，并复制图片。省略 cover 时显示编号占位；已配置但文件不存在时阻断构建；网络或图片解码失败时回退为编号，工具入口仍可使用。封面和名称已在同一卡片内呈现，因此图片为装饰内容，不重复播报名称。
 
