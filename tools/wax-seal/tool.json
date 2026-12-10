@@ -4,9 +4,9 @@
   "description": "Type a few letters, then press and hold to stamp a wax seal; adjust wax color, gloss, and matte grain live.",
   "tags": ["火漆", "印章", "材质"],
   "entry": "index.html",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "created": "2026-09-29",
-  "updated": "2026-12-09",
+  "updated": "2026-12-10",
   "status": "published",
   "cover": "assets/cover.webp",
   "capabilities": []

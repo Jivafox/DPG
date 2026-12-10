@@ -143,6 +143,22 @@ body.has-window .finder .light { background: rgb(43 36 24 / 14%); } /* 后方窗
 .tool-card:hover, .tool-card:focus-visible { transform: translateY(-4px) rotate(0deg) scale(1.03); }
 .tool-card:hover::before, .tool-card:focus-visible::before { opacity: 1; }
 .tool-card:focus-visible { outline-offset: 2px; }
+/* 切换分类时的出入场：离开的邮票先揭起（与悬停同一个姿态）再淡出；进来的以揭起的姿态出现，再贴回纸面。
+   每枚按序号 --i 错开几十毫秒，不是整版一起动；影子跟着揭起出现、贴下消失 */
+.tool-card.is-entering { animation: stamp-on 760ms cubic-bezier(.22, .8, .24, 1) backwards, stamp-fade 280ms ease-out backwards; animation-delay: calc(var(--i, 0) * 55ms); }
+.tool-card.is-entering::before { animation: stamp-shadow-on 760ms cubic-bezier(.22, .8, .24, 1) backwards; animation-delay: calc(var(--i, 0) * 55ms); }
+.tool-card.is-leaving { pointer-events: none; animation: stamp-off 170ms ease-in forwards; animation-delay: calc(var(--i, 0) * 22ms); }
+.tool-card.is-leaving::before { animation: stamp-shadow 170ms ease-in forwards; animation-delay: calc(var(--i, 0) * 22ms); }
+.empty.is-entering { animation: empty-in 260ms ease-out backwards; }
+.empty.is-leaving { animation: empty-in 140ms ease-in reverse forwards; }
+/* 贴上：邮票很轻，没有力度。位移、角度和缩放走同一条连续的缓出曲线（中间不设关键帧，速度不会有折点），
+   一开始略快，随后长长地慢下来，轻轻贴到纸面；透明度单独淡入，影子随高度一起收掉 */
+@keyframes stamp-on { from { transform: translateY(-9px) rotate(calc(var(--stick, 0deg) * -.35)) scale(1.035); } to { transform: rotate(var(--stick, 0deg)); } }
+@keyframes stamp-fade { from { opacity: 0; } }
+@keyframes stamp-shadow-on { from { opacity: .9; } to { opacity: 0; } }
+@keyframes stamp-off { 40% { opacity: 1; transform: translateY(-4px) rotate(0deg) scale(1.03); } to { opacity: 0; transform: translateY(-10px) rotate(0deg) scale(1.04); } }
+@keyframes stamp-shadow { from { opacity: 0; } 45% { opacity: 1; } to { opacity: 0; } }
+@keyframes empty-in { from { opacity: 0; transform: translateY(4px); } }
 .tool-card:nth-child(4n + 1) { --stick: -1.8deg; } .tool-card:nth-child(4n + 2) { --stick: 1.2deg; } .tool-card:nth-child(4n + 3) { --stick: -0.8deg; } .tool-card:nth-child(4n) { --stick: 1.6deg; }
 /* 邮票用和纸卡同一张纸纹，各自错开位置，纹理不会和底下的纸对齐，也不会彼此雷同 */
 .tool-card:nth-child(3n + 1) { --grain-at: 110px 30px; } .tool-card:nth-child(3n + 2) { --grain-at: 190px 150px; } .tool-card:nth-child(5n) { --grain-at: 20px 200px; }
@@ -209,9 +225,10 @@ body.has-window .finder .light { background: rgb(43 36 24 / 14%); } /* 后方窗
    iframe 的 color-scheme 必须与工具文档一致（dark），否则浏览器会给它垫一层不透明底 */
 /* 工具页：铺满整个视口的深色玻璃，左上角一个返回按钮 */
 .app-window { position: fixed; z-index: 20; inset: 0; width: 100%; border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none; color: #f7f8f8; color-scheme: dark; display: flex; flex-direction: column; }
-/* 深色玻璃是窗口里的一层，而不是窗口本身：这样其后的渐变模糊带能取到“玻璃 + 工具内容”的完整画面。
-   若把 backdrop-filter 放回 .app-window，模糊带只能看到窗口内部，会渲染成一条暗带 */
+/* 深色玻璃是窗口里的一层，而不是窗口本身 */
 .app-glass { position: absolute; inset: 0; background: var(--glass-dark); -webkit-backdrop-filter: blur(50px) saturate(125%); backdrop-filter: blur(50px) saturate(125%); }
+/* 玻璃上叠一层与首页纸卡同一张的颗粒纹理，里外质感一致；深色底上柔光几乎不显，所以用叠加并压低透明度 */
+.app-glass::after { content: ""; position: absolute; inset: 0; background: url(../assets/grain.webp) 0 0 / 256px 256px; opacity: var(--glass-grain, .5); mix-blend-mode: overlay; pointer-events: none; }
 .app-window::after { display: none; }
 /* 开合动效期间（.is-moving）：毛玻璃暂时隐藏，由一层不透明的同色底顶替，整页提升为合成层；动效结束后实色底淡出，露出毛玻璃 */
 .app-window::before { content: ""; position: absolute; inset: 0; background: #17181b; opacity: 0; pointer-events: none; transition: opacity 260ms ease-out; }
@@ -223,9 +240,6 @@ body.has-window .finder .light { background: rgb(43 36 24 / 14%); } /* 后方窗
 .back-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 /* 窗口的开合动效由 app.js 用 Web Animations 驱动（从缩略图放大 / 缩回缩略图），这里不写 CSS 动画 */
 /* 没有标题栏：三枚圆点直接浮在工具左上角（工具嵌入态会给面板顶部让出位置），运行区占满整个窗口 */
-/* 圆点下方的渐变模糊带：盖在工具参数面板顶部（宽度由 app.js 按面板实际宽度写入），面板内容滚到这里时逐渐模糊并淡出。
-   模糊必须由主站来做，且要排在玻璃层与 iframe 之后：在透明底的 iframe 内部使用 backdrop-filter 会渲染成一块暗斑 */
-.window-fade { position: absolute; z-index: 2; top: 0; left: 0; width: var(--panel-width, 340px); height: 84px; pointer-events: none; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); -webkit-mask-image: linear-gradient(#000 46%, transparent); mask-image: linear-gradient(#000 46%, transparent); }
 .frame-region { position: relative; z-index: 1; flex: 1; min-height: 0; }
 .tool-frame { display: block; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: dark; }
 .frame-status { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; color: var(--stage-foreground); font-size: 13px; text-align: center; padding: 24px; }
@@ -259,5 +273,5 @@ body.has-window .finder .light { background: rgb(43 36 24 / 14%); } /* 后方窗
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } .mark { filter: none; } }
 @media (prefers-reduced-transparency: reduce) {
   .window { -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .dialog { background: #f6f4ef; } .app-glass { background: #121316; -webkit-backdrop-filter: none; backdrop-filter: none; } .window-fade { display: none; }
+  .dialog { background: #f6f4ef; } .app-glass { background: #121316; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

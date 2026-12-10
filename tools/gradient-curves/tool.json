@@ -4,9 +4,9 @@
   "description": "Drag two Bézier curves to shape a gradient field, layer on noise, glitter, and pattern textures, and export high-res PNG or WebP.",
   "tags": ["渐变", "曲线", "生成"],
   "entry": "index.html",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "created": "2026-09-29",
-  "updated": "2026-12-09",
+  "updated": "2026-12-10",
   "status": "published",
   "cover": "assets/cover.webp",
   "capabilities": ["clipboard", "download"]

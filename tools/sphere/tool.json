@@ -4,9 +4,9 @@
   "description": "Thousands of symbols cluster into continents on a slowly spinning sphere; drag to rotate, adjust the spread, or upload your own symbols.",
   "tags": ["球体", "符号", "3D"],
   "entry": "index.html",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "created": "2026-09-29",
-  "updated": "2026-12-09",
+  "updated": "2026-12-10",
   "status": "published",
   "cover": "assets/cover.png",
   "capabilities": []

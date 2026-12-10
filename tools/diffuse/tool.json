@@ -4,7 +4,7 @@
   "description": "Generate soft diffused backgrounds from one to three colors, layered with fine grain and pixel textures; reproducible seeds, exact-size PNG export.",
   "tags": ["弥散", "背景", "纹理"],
   "entry": "index.html",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "created": "2026-12-10",
   "updated": "2026-12-10",
   "status": "published",

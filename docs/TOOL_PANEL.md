@@ -21,8 +21,10 @@
       <h1>工具名称</h1>
       <p class="intro">一句话说明它做什么。</p>
     </div>
-    <div class="section"> … </div>
-    <div class="section"> … </div>
+    <div class="panel-body">
+      <div class="section"> … </div>
+      <div class="section"> … </div>
+    </div>
   </aside>
   <section class="stage" aria-label="预览">
     <div class="stage-toolbar"><span>预览</span><span class="meta">1600 × 1600</span></div>
@@ -32,8 +34,8 @@
 </body>
 ```
 
-- 骨架固定为 `.app-shell > .panel + .stage`。主站窗口靠 `.panel` 的位置和宽度来放置圆点下方的渐变模糊带，类名不能改。
-- 面板宽 320–360px、内距 20px，自身纵向滚动；舞台占余下宽度，顶部是 44px 的信息条。
+- 骨架固定为 `.app-shell > .panel + .stage`，面板内是 `.brand` 加 `.panel-body`：标识块固定在面板顶部，下面一条横线，其余全部内容放进 `.panel-body`，只在横线以下滚动，不会滚到主站窗口的返回按钮底下。类名不能改。
+- 面板宽 320–360px、内距 20px，`.panel-body` 纵向滚动；舞台占余下宽度，顶部是 44px 的信息条。
 - `<head>` 里那一行脚本必须在样式表之前，它让工具知道自己正被主站窗口承载。
 
 ## 二、面板里的内容顺序
@@ -91,7 +93,7 @@
 工具被主站窗口承载时，`<html>` 上会有 `.embedded`，基线里的同名规则随之生效：
 
 - 页面和面板底色透明，面板右侧分隔线去掉——面板直接落在主站的深色玻璃上。
-- 面板顶部留 52px 给窗口左上角的三枚圆点；圆点下方的渐变模糊由主站叠加，工具不用管。
+- 面板顶部留 52px 给窗口左上角的返回按钮；标识块固定在其下方，滚动内容在标识块下的横线处裁切。
 - 舞台收成一个深色圆角容器：四周 12px 外距（左侧为 0）、14px 圆角、细边、58% 近黑底。
 - 次级与三级文字各提亮一档，以适应玻璃底。
 - 面板不显示滚动条（仍可滚动）。
@@ -112,7 +114,7 @@
 
 ## 八、新增工具时的检查清单
 
-- [ ] 结构是 `.app-shell > .panel + .stage`，`<head>` 里有嵌入脚本，且在样式表之前
+- [ ] 结构是 `.app-shell > .panel + .stage`，面板内是 `.brand` + `.panel-body`，`<head>` 里有嵌入脚本，且在样式表之前
 - [ ] 拷贝了文末的基线样式，没有改动其中的数值
 - [ ] 标识块只有名称和一句简介，没有序号
 - [ ] 面板里没有分步操作说明；每个分区至多一条说明文字
@@ -253,7 +255,14 @@ select{-webkit-appearance:none;appearance:none;padding-left:10px;padding-right:3
   select option:hover,select option:focus-visible{background:oklch(1 0 0 / 9%);outline:0}
   select option:checked{background:oklch(1 0 0 / 14%);font-weight:500}
 }
-/* 嵌入态不显示参数面板的滚动条（仍可滚动；顶部有渐变模糊提示内容延续） */
+/* 嵌入态不显示参数面板的滚动条（仍可滚动） */
 html.embedded .panel,html.embedded .panel *{scrollbar-width:none}
 html.embedded .panel::-webkit-scrollbar,html.embedded .panel *::-webkit-scrollbar{display:none}
+
+/* 面板：标识块固定在顶部，其余内容在横线以下滚动，不再滚到返回按钮底下；窄屏下面板随页面滚动，不单独分区 */
+.panel{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.panel>.brand{flex:none;margin-bottom:0;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.panel-body{flex:1;min-height:0;margin:0 -20px;padding:0 20px 20px;overflow-y:auto;overscroll-behavior:contain}
+.panel-body>:first-child{border-top:0}
+@media(max-width:860px){.panel{display:block;overflow:visible;padding-bottom:20px}.panel-body{margin:0;padding:0;overflow:visible}}
 ```

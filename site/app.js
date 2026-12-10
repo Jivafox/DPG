@@ -10,7 +10,6 @@ const retryCatalog = document.querySelector('#retry-catalog');
 const region = document.querySelector('#frame-region');
 const frameStatus = document.querySelector('#frame-status');
 const retryTool = document.querySelector('#retry-tool');
-const windowFade = document.querySelector('#window-fade');
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // 侧边栏分类。工具在 tool.json 里用可选的 category 归类，未填写时归入“工具”。
 const views = { all: 'All', tool: 'Tools', inspiration: 'Inspiration', idea: 'Ideas' };
@@ -82,12 +81,24 @@ function renderSidebar() {
     press.style.animation = 'none'; void press.offsetWidth; press.style.animation = '';
   }
 }
+// 切换分类：旧邮票先依次揭起、淡出，新邮票再以揭起的姿态依次出现、贴回纸面；每枚之间只差几十毫秒。
+// 首次进入只有贴上的一段。减少动态效果时直接替换
+let listRun = 0;
 function renderList() {
+  const run = ++listRun;
+  const leaving = [...list.querySelectorAll('.tool-card, .empty')];
+  if (!leaving.length || matchMedia('(prefers-reduced-motion: reduce)').matches) { buildList(); return; }
+  leaving.forEach((item, index) => { item.style.setProperty('--i', String(Math.min(index, 7))); item.classList.remove('is-entering'); item.classList.add('is-leaving'); });
+  setTimeout(() => { if (run === listRun) buildList(); }, 170 + Math.min(leaving.length - 1, 7) * 22);
+}
+function buildList() {
   const items = itemsIn(currentView);
   list.replaceChildren();
+  const scroller = list.closest('.pane-scroll'); if (scroller) scroller.scrollTop = 0;
   if (!items.length) {
     const empty = document.createElement('div'); empty.className = 'empty';
     empty.append(textElement('strong', '', 'Nothing here yet'), textElement('span', '', `New ${views[currentView].toLowerCase()} ${currentView === 'inspiration' ? 'is' : 'are'} on the way.`));
+    empty.classList.add('is-entering'); empty.addEventListener('animationend', () => empty.classList.remove('is-entering'), { once: true });
     list.append(empty); list.classList.add('is-empty');
     return;
   }
@@ -115,20 +126,13 @@ function renderList() {
     const stamp = document.createElement('span'); stamp.className = 'stamp';
     stamp.append(art, textElement('span', 'tool-name', tool.name), textElement('span', 'tool-note', tool.description));
     card.append(stamp);
+    card.style.setProperty('--i', String(list.childElementCount));
+    card.classList.add('is-entering');
+    card.addEventListener('animationend', event => { if (event.target === card && event.animationName === 'stamp-on') card.classList.remove('is-entering'); });
     list.append(card);
   }
 }
-// 圆点下方的渐变模糊带只在工具的参数面板位于左上角时出现，并与面板等宽；窄屏下舞台在上，不显示
-function syncFade() {
-  const frame = region.querySelector('iframe');
-  let box = null;
-  try { box = frame?.contentDocument?.querySelector('.panel')?.getBoundingClientRect() ?? null; } catch { box = null; }
-  const docked = Boolean(box) && box.top < 1 && box.left < 1 && box.width > 0 && box.width < frame.clientWidth;
-  windowFade.hidden = !docked;
-  if (docked) windowFade.style.setProperty('--panel-width', `${Math.round(box.width)}px`);
-}
 function disposeFrame() {
-  windowFade.hidden = true;
   controller?.abort(); controller = null;
   clearTimeout(frameTimer);
   region.querySelector('iframe')?.remove();
@@ -154,7 +158,7 @@ async function loadTool(tool) {
     frame.className = 'tool-frame'; frame.title = tool.name; frame.src = toolURL(tool);
     frame.addEventListener('load', () => {
       if (request.signal.aborted) return;
-      clearTimeout(frameTimer); frameStatus.hidden = true; syncFade();
+      clearTimeout(frameTimer); frameStatus.hidden = true;
     }, { once: true });
     frame.addEventListener('error', fail, { once: true });
     region.append(frame);
@@ -327,7 +331,6 @@ document.addEventListener('pointermove', event => {
   setTilt(-y * maxTilt, x * maxTilt);
 });
 document.documentElement.addEventListener('pointerleave', () => setTilt(0, 0));
-window.addEventListener('resize', () => { if (!detail.hidden) syncFade(); });
 window.addEventListener('popstate', () => renderRoute({ focus: true }));
 retryCatalog.addEventListener('click', loadCatalog);
 retryTool.addEventListener('click', () => { if (activeTool) loadTool(activeTool); });

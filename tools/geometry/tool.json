@@ -4,9 +4,9 @@
   "description": "Generate geometric constructions from harmonic ratios and classic divisions: seven composition modes, reproducible seeds, PNG and SVG export.",
   "tags": ["几何", "构造", "生成"],
   "entry": "index.html",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "created": "2026-09-29",
-  "updated": "2026-12-09",
+  "updated": "2026-12-10",
   "status": "published",
   "cover": "assets/cover.webp",
   "capabilities": ["download"]
