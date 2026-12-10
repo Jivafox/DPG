@@ -336,3 +336,23 @@ startBackdrop(document.querySelector('#backdrop'), {
   isPaused: () => !detail.hidden && !closeAnimation,
 });
 loadCatalog();
+
+// 署名彩蛋：按住首页窗口的黄色圆点 5 秒（过程中没有任何反馈），简介换成署名，3 秒后恢复
+{
+  const dot = document.querySelector('#home .light-min'), tagline = document.querySelector('.tagline');
+  if (dot && tagline) {
+    const original = tagline.textContent;
+    let holdTimer = 0, restoreTimer = 0;
+    const cancel = () => clearTimeout(holdTimer);
+    dot.addEventListener('pointerdown', () => {
+      cancel();
+      holdTimer = setTimeout(() => {
+        tagline.textContent = 'Design by Jiva';
+        clearTimeout(restoreTimer);
+        restoreTimer = setTimeout(() => { tagline.textContent = original; }, 3000);
+      }, 5000);
+    });
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel']) dot.addEventListener(type, cancel);
+    dot.addEventListener('contextmenu', event => event.preventDefault());
+  }
+}

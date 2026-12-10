@@ -12,10 +12,11 @@
 | Geometry | `tools/geometry/assets/cover.webp` |
 | Sphere | `tools/sphere/assets/cover.png` |
 | Pixel | `tools/pixel/assets/cover.webp` |
+| Diffuse | `tools/diffuse/assets/cover.webp` |
 
 封面是一张“作品图”，由站点所有者制作并提供，可以带作品标题；Seal 的封面是透明底的印章，直接落在邮票纸面上（投影已烘焙进图片）。首页把封面作为邮票画面显示：画面的宽高比取自图片本身，限制在竖 4:5 到横 8:5 之间，在此范围内不裁切，超出时才居中裁切；越接近竖版，邮票越窄，各枚画面的高度大致相当。
 
-邮票的纸色与版式默认按位置轮换；封面与轮到的纸色不搭时，在 `site/styles/app.css` 里按工具单独指定纸色（目前是 ASCII II、Gradient II、Sphere）。满幅的渐变或色块封面（ASCII II、Gradient I、Gradient II、Geometry）有一个角向纸面淡出，淡出的角同样在该文件里按工具指定。换封面后若主色变了，由协作者一并调整。
+邮票的纸色与版式默认按位置轮换；封面与轮到的纸色不搭时，在 `site/styles/app.css` 里按工具单独指定纸色（目前是 ASCII II、Gradient II、Sphere、Diffuse）。满幅的渐变或色块封面（ASCII II、Gradient I、Gradient II、Geometry）有一个角向纸面淡出，淡出的角同样在该文件里按工具指定。换封面后若主色变了，由协作者一并调整。
 
 当前封面为宽 800px 左右的 WebP（Sphere 沿用 v0.3.0 的 640 × 480px PNG）。
 
