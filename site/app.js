@@ -102,6 +102,12 @@ function renderList() {
       const image = document.createElement('img');
       image.alt = ''; image.decoding = 'async'; image.draggable = false;
       image.addEventListener('error', fallback, { once: true });
+      // 画面按图片自身的比例排版（限制在竖 4:5 到横 8:5 之间，超出的才居中裁切）；带透明底的图直接落在邮票纸上
+      image.addEventListener('load', () => {
+        if (!image.naturalWidth || !image.naturalHeight) return;
+        card.style.setProperty('--ratio', String(Math.min(1.6, Math.max(.8, image.naturalWidth / image.naturalHeight))));
+        art.classList.add('has-cover');
+      }, { once: true });
       image.src = new URL(`tools/${tool.id}/${tool.cover}`, base).href;
       art.replaceChildren(image);
     }
