@@ -42,7 +42,8 @@ function createSymbolTexture(type, size) {
   ctx.clearRect(0, 0, s, s);
   ctx.strokeStyle = '#ffffff';
   ctx.fillStyle = '#ffffff';
-  ctx.lineWidth = Math.max(3, s * 0.06);
+  // 线条要够粗：符号在屏幕上只有十几个像素，过细的线缩小后只剩暗淡的半透明残影
+  ctx.lineWidth = Math.max(3, s * 0.11);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
@@ -58,7 +59,7 @@ function createSymbolTexture(type, size) {
     case 'ring': {
       const r1 = (s - pad * 2) / 2;
       ctx.beginPath(); ctx.arc(s / 2, s / 2, r1, 0, Math.PI * 2); ctx.stroke();
-      ctx.lineWidth = Math.max(2, s * 0.04);
+      ctx.lineWidth = Math.max(2, s * 0.08);
       ctx.beginPath(); ctx.arc(s / 2, s / 2, r1 * 0.5, 0, Math.PI * 2); ctx.stroke();
       break;
     }
@@ -90,7 +91,7 @@ function createSymbolTexture(type, size) {
         ctx.moveTo(pad, pad + step * i); ctx.lineTo(s - pad, pad + step * i);
         ctx.stroke();
       }
-      ctx.lineWidth = Math.max(2, s * 0.04);
+      ctx.lineWidth = Math.max(2, s * 0.08);
       for (let i = 0; i < 4; i++) {
         ctx.beginPath();
         ctx.moveTo(pad + step * i, pad); ctx.lineTo(pad + step * i, s - pad);
@@ -100,7 +101,7 @@ function createSymbolTexture(type, size) {
     }
     case 'dot':
       ctx.beginPath();
-      ctx.arc(s / 2, s / 2, s * 0.12, 0, Math.PI * 2);
+      ctx.arc(s / 2, s / 2, s * 0.16, 0, Math.PI * 2);
       ctx.fill();
       break;
     case 'vline':
@@ -121,7 +122,9 @@ function createSymbolTexture(type, size) {
   }
 
   const texture = new THREE.CanvasTexture(canvas);
-  texture.minFilter = THREE.LinearFilter;
+  // 贴图远大于屏幕上的符号，必须用多级缩放，否则缩小时采样不到线条而闪烁发虚
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.format = THREE.RGBAFormat;
   texture.needsUpdate = true;
@@ -258,12 +261,14 @@ function distribute() {
   }
 
   positions.forEach((pos) => {
-    if (hasCustom && customTotalRatio > 0) {
-      const roll = Math.random() * customTotalRatio;
+    if (hasCustom) {
+      // 比例全为 0 时按均等分配
+      const even = customTotalRatio <= 0;
+      const roll = Math.random() * (even ? customSymbols.length : customTotalRatio);
       let cumulative = 0;
       let selectedId = customSymbols[0] && customSymbols[0].id;
       for (const c of customSymbols) {
-        cumulative += (c.ratio || 0);
+        cumulative += even ? 1 : (c.ratio || 0);
         if (roll <= cumulative) { selectedId = c.id; break; }
       }
       const arr = typeData.get('custom-' + selectedId);

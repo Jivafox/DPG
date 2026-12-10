@@ -558,7 +558,8 @@ function getCells(targetWidth, targetHeight) {
       const index = (row * cols + col) * 4;
       let luma = (pixels[index] * 0.2126 + pixels[index + 1] * 0.7152 + pixels[index + 2] * 0.0722) / 255;
       if (state.revertTone) luma = 1 - luma;
-      if (noiseAmount) luma = clamp(luma + (Math.random() - 0.5) * noiseAmount);
+      // 噪点由格子坐标决定：暂停、导出和逐帧渲染都是同一张噪点图，不会逐帧闪烁
+      if (noiseAmount) luma = clamp(luma + (cellNoise(col, row) - 0.5) * noiseAmount);
       if (luma >= threshold) continue;
       const darkness = clamp((threshold - luma) / threshold);
       const weight = Math.pow(darkness, state.ascii.toneContrast);
@@ -600,12 +601,21 @@ function trimGlyphCache() {
   for (let index = 0; index < overflow; index += 1) state.glyphCache.delete(keys.next().value);
 }
 
-function drawSvgGlyph(context, glyph, x, y, size) {
+function cellNoise(col, row) {
+  let h = Math.imul(col + 1, 0x27d4eb2d) ^ Math.imul(row + 1, 0x165667b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function drawSvgGlyph(context, glyph, x, y, rawSize) {
+  // 尺寸按 0.5px 分档并各自栅格化；固定至少 2 倍超采样，导出清晰度不随屏幕像素密度变化
+  const size = Math.max(0.5, Math.round(rawSize * 2) / 2);
   const box = getGlyphBox(glyph, x, y, size);
   const displaySize = Math.max(1, Math.ceil(size + 4));
-  const rasterScale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+  const rasterScale = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
   const cacheSize = Math.max(1, Math.ceil(displaySize * rasterScale));
-  const cacheKey = `${glyph.id}:${state.foregroundColor}:${displaySize}:${rasterScale}`;
+  const cacheKey = `${glyph.id}:${state.foregroundColor}:${size}:${rasterScale}`;
   let cached = state.glyphCache.get(cacheKey);
 
   if (!cached) {
@@ -638,7 +648,8 @@ function drawSvgGlyph(context, glyph, x, y, size) {
 
   const targetSize = Number(cached.dataset.displaySize);
   context.imageSmoothingEnabled = true;
-  context.drawImage(cached, x - targetSize / 2, y - targetSize / 2, targetSize, targetSize);
+  // 对齐到整像素，避免位图在小数位置被再次插值
+  context.drawImage(cached, Math.round(x - targetSize / 2), Math.round(y - targetSize / 2), targetSize, targetSize);
 }
 
 function updateGrainTexture(frameKey, transparentFallback) {
@@ -678,7 +689,8 @@ function drawFinalGrain(context, width, height, time) {
   const pattern = context.createPattern(grainTextureCanvas, "repeat");
   if (!pattern) return;
   const outputScale = width / state.frameWidth;
-  const grainScale = Math.max(0.25, state.grain.scale * outputScale);
+  // 预览比画幅小时不把颗粒缩到一个像素以下，否则颗粒被平均掉、看起来比导出弱
+  const grainScale = Math.max(Math.min(1, state.grain.scale), state.grain.scale * outputScale);
   if (typeof pattern.setTransform === "function" && "DOMMatrix" in window) {
     pattern.setTransform(new DOMMatrix().scale(grainScale));
   }
@@ -726,13 +738,24 @@ function renderFrame(canvas, context, targetWidth, targetHeight, time, options =
   context.textAlign = "center";
   context.textBaseline = "middle";
 
+  // 文字按 0.5px 字号分档，每档只设一次字体；逐格设置连续字号会让字体缓存失效
+  const buckets = new Map();
   for (const cell of cells) {
     const glyph = pickGlyph(cell.weight);
     if (typeof glyph === "string") {
-      context.font = `${cell.size}px ${state.textFont}`;
-      context.fillText(glyph, cell.x, cell.y + cell.size * 0.04);
+      const size = Math.max(0.5, Math.round(cell.size * 2) / 2);
+      let bucket = buckets.get(size);
+      if (!bucket) buckets.set(size, bucket = []);
+      bucket.push(glyph, cell.x, cell.y);
     } else {
       drawSvgGlyph(context, glyph, cell.x, cell.y, cell.size);
+    }
+  }
+  for (const [size, bucket] of buckets) {
+    context.font = `${size}px ${state.textFont}`;
+    const shift = size * 0.04;
+    for (let index = 0; index < bucket.length; index += 3) {
+      context.fillText(bucket[index], bucket[index + 1], bucket[index + 2] + shift);
     }
   }
   context.restore();
@@ -779,7 +802,8 @@ function animationLoop(timestamp) {
   }
   state.lastFrameTime = timestamp;
   const previewInterval = 1000 / getPreviewFps();
-  if (!state.lastPreviewRenderTime || timestamp - state.lastPreviewRenderTime >= previewInterval) {
+  // 帧回调间隔在刷新周期上下抖动，留 2ms 容差，否则略早到的一帧会被整帧跳过
+  if (!state.lastPreviewRenderTime || timestamp - state.lastPreviewRenderTime >= previewInterval - 2) {
     renderPreview();
     state.lastPreviewRenderTime = timestamp;
   }
@@ -850,7 +874,8 @@ function sanitizeSvg(svgText) {
   svg.setAttribute("width", String(metrics.width));
   svg.setAttribute("height", String(metrics.height));
   svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
-  svg.setAttribute("fill", "currentColor");
+  // 根节点声明 fill="none" 的是纯描边图标，保留它，否则会被填成实心块
+  if (svg.getAttribute("fill") !== "none") svg.setAttribute("fill", "currentColor");
   return { svgText: new XMLSerializer().serializeToString(svg), aspect: metrics.aspect || 1 };
 }
 
@@ -1277,13 +1302,15 @@ async function exportVideoOffline(videoCanvas, context, width, height, duration)
   encoder.configure(config);
 
   const frameCount = duration * VIDEO_FPS;
+  const startTime = state.animationTime;
   setStatus(`正在逐帧导出 ${duration} 秒 MP4，请保持页面打开。`);
   setExportProgress(0);
 
   for (let frameIndex = 0; frameIndex < frameCount; frameIndex += 1) {
     if (encoderError) throw encoderError;
     const time = frameIndex / VIDEO_FPS;
-    renderFrame(videoCanvas, context, width, height, time, { forceOpaque: true, matteColor: "#000000" });
+    // 从预览当前所处的时刻开始导出，而不是总从第 0 秒开始
+    renderFrame(videoCanvas, context, width, height, startTime + time, { forceOpaque: true, matteColor: "#000000" });
     const frame = new VideoFrame(videoCanvas, {
       timestamp: Math.round(time * 1_000_000),
       duration: Math.round(1_000_000 / VIDEO_FPS),
@@ -1341,14 +1368,17 @@ async function exportVideoRealtime(videoCanvas, context, width, height, duration
   recorder.start(1000);
   const frameCount = duration * VIDEO_FPS;
   const startedAt = performance.now();
+  const realtimeStart = state.animationTime;
   setStatus(`当前浏览器正在实时录制 ${duration} 秒视频。`);
 
   for (let frameIndex = 0; frameIndex < frameCount; frameIndex += 1) {
     const scheduledAt = startedAt + (frameIndex * 1000) / VIDEO_FPS;
     const wait = scheduledAt - performance.now();
     if (wait > 1) await new Promise((resolve) => window.setTimeout(resolve, wait));
-    const time = frameIndex / VIDEO_FPS;
-    renderFrame(videoCanvas, context, width, height, time, { forceOpaque: true, matteColor: "#000000" });
+    // 实时录制按真实流逝的时间取动画时刻：渲染慢时掉帧，而不是把动画拖成慢动作
+    const time = Math.max(frameIndex / VIDEO_FPS, (performance.now() - startedAt) / 1000);
+    if (time >= duration) break;
+    renderFrame(videoCanvas, context, width, height, realtimeStart + time, { forceOpaque: true, matteColor: "#000000" });
     videoTrack?.requestFrame?.();
     if (frameIndex % 15 === 0 || frameIndex === frameCount - 1) {
       const percent = ((frameIndex + 1) / frameCount) * 100;

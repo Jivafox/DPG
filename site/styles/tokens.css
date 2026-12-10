@@ -1,30 +1,32 @@
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* shadcn/ui 语义 token（neutral 深色主题），高亮色为白色 */
-  --background: oklch(0.145 0 0);            /* 页面画布 ≈ #09090b */
-  --foreground: oklch(0.985 0 0);            /* 主文字 ≈ #fafafa */
-  --card: oklch(0.205 0 0);                  /* 卡片表面 ≈ #18181b */
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);               /* 浮层表面 */
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);               /* 品牌主色（高亮白） */
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);             /* 次级填充 ≈ #27272a */
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);                 /* 弱表面 */
-  --muted-foreground: oklch(0.708 0 0);      /* 次文字 ≈ #a1a1aa */
-  --hover: oklch(0.269 0 0);                 /* 悬停表面 */
-  --hover-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);              /* 默认细边 */
-  --input: oklch(1 0 0 / 15%);               /* 输入框边 */
-  --ring: #fff;                              /* 聚焦环 */
+  /* V4：流动的暖黄/天蓝/米白画布 + 毛玻璃窗口；文字为近黑三级，状态用浅灰表面表达 */
+  --background: #f1e9d6;                     /* 画布兜底色（WebGL 不可用或首帧之前） */
+  --foreground: #1d1d1f;                     /* 主文字 */
+  --muted-foreground: rgb(29 29 31 / 64%);   /* 次文字 */
+  --faint-foreground: rgb(29 29 31 / 46%);   /* 三级文字（计数、脚注） */
 
-  /* 圆角比例尺（以 --radius 为基准） */
-  --radius: 10px;
-  --radius-sm: calc(var(--radius) * 0.6);    /* 6px */
-  --radius-md: calc(var(--radius) * 0.8);    /* 8px */
-  --radius-lg: var(--radius);                /* 10px */
-  --radius-xl: calc(var(--radius) * 1.4);    /* 14px */
+  --glass: rgb(255 255 255 / 50%);           /* 窗口内容区 */
+  --glass-sidebar: rgb(236 238 243 / 40%);   /* 侧边栏，比内容区更通透 */
+  --glass-dark: rgb(15 16 19 / 82%);         /* 工具窗口：深色玻璃 */
+  --glass-dark-edge: rgb(255 255 255 / 16%);
+  --glass-edge: rgb(255 255 255 / 60%);      /* 玻璃高光描边 */
+  --glass-blur: 44px;
+  --hairline: rgb(0 0 0 / 8%);               /* 分隔细线 */
+  --hover: rgb(0 0 0 / 5%);                  /* 悬停表面 */
+  --selected: rgb(0 0 0 / 9%);               /* 选中表面 */
+  --primary: #1d1d1f;                        /* 主行动 */
+  --primary-foreground: #fff;
+  --ring: #1f5fbf;                           /* 聚焦环 */
+  --stage-foreground: #9aa0a8;               /* 深色玻璃上的次文字 */
+
+  --window-shadow: 0 36px 90px -24px rgb(92 62 18 / 34%), 0 12px 28px -14px rgb(92 62 18 / 22%); /* 浮在 Finder 上的工具窗口与对话框 */
+
+  --font: "Lora", "Iowan Old Style", Georgia, "Songti SC", serif;
+
+  --radius: 8px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-window: 22px;
 }

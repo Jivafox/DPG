@@ -37,6 +37,7 @@ try {
     const item = {};
     for (const key of ['id', 'name', 'description', 'tags', 'entry', 'version', 'created', 'updated']) item[key] = meta[key];
     if (meta.cover) item.cover = meta.cover;
+    if (meta.category) item.category = meta.category;
     catalog.push(item);
   }
   fs.writeFileSync(path.join(stage, 'catalog.json'), `${JSON.stringify({ tools: catalog }, null, 2)}\n`);

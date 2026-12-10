@@ -20,12 +20,13 @@ const base = process.env.DPG_QA_SUBPATH_URL || 'http://127.0.0.1:4181/DPG/';
       await page.frameLocator('iframe').locator(ready).waitFor();
       await page.reload();
       await page.frameLocator('iframe').locator(ready).waitFor();
-      const popup = page.waitForEvent('popup');
-      await page.locator('#open-tool').click();
-      const standalone = await popup;
+      const standalone = await context.newPage();
+      await standalone.goto(`${base}tools/${slug}/index.html`);
       await standalone.locator(ready).waitFor();
       await standalone.close();
       await page.locator('.back-link').click();
+      // 窗口收起有动效，iframe 在动效结束后卸载
+      await page.locator('iframe').waitFor({ state: 'detached' });
       assert.equal(await page.locator('iframe').count(), 0);
       await page.goBack();await page.frameLocator('iframe').locator(ready).waitFor();
       await page.goForward();await page.locator(`[data-tool="${slug}"]`).waitFor();

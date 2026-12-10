@@ -21,6 +21,7 @@ const bgColorHex = document.querySelector("#bgColorHex");
 const bgColorEnd = document.querySelector("#bgColorEnd");
 const bgColorEndHex = document.querySelector("#bgColorEndHex");
 const useGradient = document.querySelector("#useGradient");
+const invertTone = document.querySelector("#invertTone");
 const bgGradientEndField = document.querySelector("#bgGradientEndField");
 const canvasScale = document.querySelector("#canvasScale");
 const canvasScaleValue = document.querySelector("#canvasScaleValue");
@@ -197,16 +198,9 @@ function sanitizeSvg(svgText) {
   svg.setAttribute("width", String(metrics.width));
   svg.setAttribute("height", String(metrics.height));
   svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
-  svg.setAttribute("fill", "currentColor");
+  // 根节点声明 fill="none" 的是纯描边图标，保留它，否则会被填成实心块
+  if (svg.getAttribute("fill") !== "none") svg.setAttribute("fill", "currentColor");
   return new XMLSerializer().serializeToString(svg);
-}
-
-function svgToSymbol(svgText, id) {
-  const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
-  const svg = doc.querySelector("svg");
-  if (!svg) return "";
-  const viewBox = svg.getAttribute("viewBox") || `0 0 ${svg.getAttribute("width") || 100} ${svg.getAttribute("height") || 100}`;
-  return `<symbol id="${id}" viewBox="${escapeHtml(viewBox)}" preserveAspectRatio="none">${svg.innerHTML}</symbol>`;
 }
 
 function getSvgMetrics(svg) {
@@ -353,6 +347,9 @@ function loadMediaFile(fileList) {
       mediaMeta.textContent = `${state.mediaWidth} x ${state.mediaHeight} · ${formatTime(sourceVideo.duration)}`;
       setMediaButtons();
       requestRender();
+      // 浏览器在呈现过一帧之前画不出视频内容：轻微跳转一次，拿到首帧后再渲染
+      sourceVideo.addEventListener("seeked", requestRender, { once: true });
+      try { sourceVideo.currentTime = Math.min(0.001, sourceVideo.duration || 0.001); } catch {}
       setStatus("视频已载入，可播放预览或导出无声视频。");
     };
     sourceVideo.onplay = startRenderLoop;
@@ -436,9 +433,16 @@ function formatTime(seconds) {
   return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
 }
 
+const MAX_CANVAS_PIXELS = 8_000_000;
+const MAX_EXPORT_PIXELS = 268_000_000;
+const MAX_EXPORT_SIDE = 32_767;
+
 function updateCanvasSize(exportScale = 1) {
   if (!state.mediaWidth || !state.mediaHeight) return;
-  const scale = Number(canvasScale.value) * exportScale;
+  let scale = Number(canvasScale.value) * exportScale;
+  // 超大素材按像素总量封顶，否则每动一次滑杆都要重算几万个字符
+  const pixels = state.mediaWidth * state.mediaHeight * scale * scale;
+  if (pixels > MAX_CANVAS_PIXELS) scale *= Math.sqrt(MAX_CANVAS_PIXELS / pixels);
   const width = Math.max(1, Math.round(state.mediaWidth * scale));
   const height = Math.max(1, Math.round(state.mediaHeight * scale));
   setCanvasPixelSize(width, height);
@@ -460,8 +464,7 @@ function updateCanvasScaleValue() {
 function drawFilteredMedia(ctx, width, height, blurScale = 1) {
   const { brightness, contrast, blur } = state.values;
   ctx.save();
-  ctx.fillStyle = getBackgroundPaint(ctx, width, height);
-  ctx.fillRect(0, 0, width, height);
+  ctx.clearRect(0, 0, width, height);
   ctx.imageSmoothingEnabled = true;
   ctx.filter = [
     `brightness(${100 + brightness}%)`,
@@ -475,6 +478,13 @@ function drawFilteredMedia(ctx, width, height, blurScale = 1) {
     ctx.drawImage(sourceImage, 0, 0, width, height);
   }
   ctx.restore();
+}
+
+function cellNoise(col, row) {
+  let h = Math.imul(col + 1, 0x27d4eb2d) ^ Math.imul(row + 1, 0x165667b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 function getCells(sampleWidth, sampleHeight) {
@@ -499,14 +509,20 @@ function getCells(sampleWidth, sampleHeight) {
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
       const index = (row * cols + col) * 4;
+      // 透明区域不出字符，半透明边缘按不透明度减弱
+      const alpha = pixels[index + 3] / 255;
+      if (alpha < 0.02) continue;
       let luma = (pixels[index] * 0.2126 + pixels[index + 1] * 0.7152 + pixels[index + 2] * 0.0722) / 255;
+      // 反向：亮部出大字符，暗部留空
+      if (invertTone.checked) luma = 1 - luma;
       if (noiseAmount) {
-        const jitter = (Math.random() - 0.5) * noiseAmount;
+        // 噪点由格子坐标决定：重绘、导出和视频逐帧都是同一张噪点图
+        const jitter = (cellNoise(col, row) - 0.5) * noiseAmount;
         luma = clamp(luma + jitter);
       }
       if (luma >= threshold) continue;
       const darkness = clamp((threshold - luma) / threshold);
-      const weight = Math.pow(darkness, tonePower);
+      const weight = Math.pow(darkness, tonePower) * alpha;
       const rawSize = state.values.minShapeSize + weight * (state.values.maxDiameter - state.values.minShapeSize);
       if (rawSize <= 0.15) continue;
       const size = rawSize * scale;
@@ -602,13 +618,24 @@ function render(keepSize = false, sampleWidth, sampleHeight) {
   outputCtx.font = getTextFont(Math.max(8, state.values.maxDiameter));
 
   const cells = getCells(sampleWidth, sampleHeight);
+  // 文字按 0.5px 字号分档，每档只设一次字体；逐格设置连续字号会让字体缓存失效
+  const buckets = new Map();
   for (const cell of cells) {
     const glyph = pickGlyph(cell.weight);
     if (typeof glyph === "string") {
-      outputCtx.font = getTextFont(cell.size);
-      outputCtx.fillText(glyph, cell.x, cell.y + cell.size * 0.04);
+      const size = Math.max(0.5, Math.round(cell.size * 2) / 2);
+      let bucket = buckets.get(size);
+      if (!bucket) buckets.set(size, bucket = []);
+      bucket.push(glyph, cell.x, cell.y);
     } else {
       drawSvgGlyph(glyph, cell.x, cell.y, cell.size);
+    }
+  }
+  for (const [size, bucket] of buckets) {
+    outputCtx.font = getTextFont(size);
+    const shift = size * 0.04;
+    for (let index = 0; index < bucket.length; index += 3) {
+      outputCtx.fillText(bucket[index], bucket[index + 1], bucket[index + 2] + shift);
     }
   }
 }
@@ -676,43 +703,75 @@ function exportPng(multiplier) {
   const previewHeight = outputCanvas.height;
   const exportWidth = Math.max(1, Math.round(previewWidth * multiplier));
   const exportHeight = Math.max(1, Math.round(previewHeight * multiplier));
+  if (exportWidth * exportHeight > MAX_EXPORT_PIXELS || Math.max(exportWidth, exportHeight) > MAX_EXPORT_SIDE) {
+    setStatus(`${multiplier}x 导出为 ${exportWidth} x ${exportHeight}，超出浏览器画布上限，请降低倍率或画布比例。`);
+    return;
+  }
 
   state.glyphCache.clear();
   setCanvasPixelSize(exportWidth, exportHeight, false);
   render(true, previewWidth, previewHeight);
   outputCanvas.toBlob((blob) => {
     if (blob) downloadBlob(blob, `ascii-${multiplier}x.png`);
+    else setStatus("PNG 导出失败，请降低倍率或画布比例后重试。");
     state.glyphCache.clear();
     setCanvasPixelSize(previewWidth, previewHeight, false);
     outputCanvas.style.aspectRatio = `${previewWidth} / ${previewHeight}`;
     render(true);
   }, "image/png");
 }
+// canvas 用 middle 基线、SVG 用 alphabetic 基线：按字体量一次两者的距离（单位 em）
+const baselineShiftCache = new Map();
+function getBaselineShift(font) {
+  if (baselineShiftCache.has(font)) return baselineShiftCache.get(font);
+  const ctx = document.createElement("canvas").getContext("2d");
+  ctx.font = `100px ${font}`;
+  ctx.textBaseline = "alphabetic";
+  const fromAlphabetic = ctx.measureText("0").actualBoundingBoxAscent;
+  ctx.textBaseline = "middle";
+  const fromMiddle = ctx.measureText("0").actualBoundingBoxAscent;
+  const shift = Number.isFinite(fromAlphabetic - fromMiddle) ? (fromAlphabetic - fromMiddle) / 100 : 0.3;
+  baselineShiftCache.set(font, shift);
+  return shift;
+}
+
+// 每个 SVG 字符只写一次 <symbol>，保留根节点上的填充与描边设置
+function glyphToSymbol(glyph, id, color) {
+  const doc = new DOMParser().parseFromString(glyph.svgText, "image/svg+xml");
+  const svg = doc.documentElement;
+  if (!svg || svg.localName !== "svg") return "";
+  const attrs = ["fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "clip-rule", "opacity", "fill-opacity", "stroke-opacity"]
+    .filter((name) => svg.hasAttribute(name))
+    .map((name) => `${name}="${escapeHtml(svg.getAttribute(name))}"`)
+    .join(" ");
+  const serializer = new XMLSerializer();
+  const inner = [...svg.childNodes].map((node) => serializer.serializeToString(node)).join("");
+  const vb = glyph.viewBoxValues;
+  return `<symbol id="${id}" viewBox="${vb.join(" ")}" preserveAspectRatio="none"><g ${attrs}>${inner}</g></symbol>`
+    .replace(/currentColor/g, color);
+}
+
 function buildSvgMarkup() {
   const cells = getCells();
   const width = outputCanvas.width;
   const height = outputCanvas.height;
+  const color = fgColor.value;
+  const baseline = 0.04 + getBaselineShift(state.textFont);
+  const symbols = new Map();
   const body = cells
     .map((cell) => {
       const glyph = pickGlyph(cell.weight);
       if (typeof glyph === "string") {
-        return `<text x="${cell.x.toFixed(2)}" y="${(cell.y + cell.size * 0.34).toFixed(2)}" text-anchor="middle" font-family="${escapeHtml(state.textFont)}" font-size="${cell.size.toFixed(2)}" fill="${fgColor.value}">${escapeHtml(glyph)}</text>`;
+        const size = Math.max(0.5, Math.round(cell.size * 2) / 2);
+        return `<text x="${cell.x.toFixed(2)}" y="${(cell.y + size * baseline).toFixed(2)}" text-anchor="middle" font-family="${escapeHtml(state.textFont)}" font-size="${size}" fill="${color}">${escapeHtml(glyph)}</text>`;
       }
       const box = getGlyphBox(glyph, cell.x, cell.y, cell.size);
-      const vb = glyph.viewBoxValues;
-      const scaleX = box.width / vb[2];
-      const scaleY = box.height / vb[3];
-      const innerMatch = glyph.svgText.match(/<svg[^>]*>([\s\S]*?)<\/svg>/i);
-      let coloredInnerHTML = innerMatch ? innerMatch[1].trim() : "";
-      // 移除所有非 none 的 fill 和 stroke 属性，让 <g> 的 fill 生效
-      coloredInnerHTML = coloredInnerHTML
-        .replace(/\s+fill="(?!none")[^"]*"/gi, "")
-        .replace(/\s+stroke="[^"]*"/gi, "")
-        .replace(/fill:\s*[^;{}]+/gi, "")
-        .replace(/stroke:\s*[^;{}]+/gi, "");
-      return `<g transform="translate(${box.x.toFixed(2)}, ${box.y.toFixed(2)}) scale(${scaleX.toFixed(6)}, ${scaleY.toFixed(6)}) translate(${-vb[0]}, ${-vb[1]})" fill="${fgColor.value}">${coloredInnerHTML}</g>`;
+      const index = state.svgGlyphs.indexOf(glyph);
+      if (!symbols.has(index)) symbols.set(index, glyphToSymbol(glyph, `glyph-${index}`, color));
+      return `<use xlink:href="#glyph-${index}" x="${box.x.toFixed(2)}" y="${box.y.toFixed(2)}" width="${box.width.toFixed(2)}" height="${box.height.toFixed(2)}" />`;
     })
     .join("");
+  const symbolDefs = [...symbols.values()].join("");
 
   const bgDef = !useGradient.checked || bgColor.value === bgColorEnd.value
     ? ""
@@ -720,8 +779,8 @@ function buildSvgMarkup() {
   const bgFill = bgDef ? "url(#bgGradient)" : bgColor.value;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-  <defs>${bgDef}</defs>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  <defs>${bgDef}${symbolDefs}</defs>
   <rect width="100%" height="100%" fill="${bgFill}" />
   ${body}
 </svg>`;
@@ -755,6 +814,7 @@ function resetAll() {
   bgColor.value = "#000000";
   bgColorEnd.value = "#000000";
   useGradient.checked = false;
+  invertTone.checked = false;
   updateGradientControls();
   syncHexFromColor(fgColor, fgColorHex);
   syncHexFromColor(bgColor, bgColorHex);
@@ -999,16 +1059,15 @@ async function exportVideoOffline() {
   const chunks = [];
   let avcConfig = null;
 
-  const config = {
-    codec: "avc1.42E01E",
-    width,
-    height,
-    bitrate: 10_000_000,
-    framerate: fps,
-    avc: { format: "avc" },
-  };
-  const support = await VideoEncoder.isConfigSupported(config);
-  if (!support.supported) return false;
+  // Baseline 3.0 只到标清：先试 Baseline 4.2（到 1080p），再试 High 5.1（到 4K）
+  let config = null;
+  for (const codec of ["avc1.42002A", "avc1.640033", "avc1.42E01E"]) {
+    const candidate = { codec, width, height, bitrate: 10_000_000, framerate: fps, avc: { format: "avc" } };
+    try {
+      if ((await VideoEncoder.isConfigSupported(candidate)).supported) { config = candidate; break; }
+    } catch {}
+  }
+  if (!config) return false;
 
   let encoderError = null;
   const encoder = new VideoEncoder({
@@ -1062,7 +1121,12 @@ async function exportVideoOffline() {
     const outputTime = frameIndex / fps;
     await seekVideo(outputTime * speed);
     render();
-    encodeCtx.drawImage(outputCanvas, 0, 0, width, height);
+    // 编码要求偶数尺寸：原样贴入，多出的一行/列用背景补齐，不拉伸画面
+    if (width !== outputCanvas.width || height !== outputCanvas.height) {
+      encodeCtx.fillStyle = getBackgroundPaint(encodeCtx, width, height);
+      encodeCtx.fillRect(0, 0, width, height);
+    }
+    encodeCtx.drawImage(outputCanvas, 0, 0);
     const frame = new VideoFrame(encodeCanvas, {
       timestamp: Math.round(outputTime * 1_000_000),
       duration: Math.round(1_000_000 / fps),
@@ -1170,7 +1234,7 @@ async function exportVideoRealtime(wasPausedOverride) {
     const extension = mimeType.includes("mp4") ? "mp4" : "webm";
     downloadBlob(new Blob(chunks, { type: mimeType }), `ascii-video.${extension}`);
     setExportProgress(100);
-    setStatus(extension === "mp4" ? `视频已导出 MP4，录制帧率 ${EXPORT_VIDEO_FPS}fps。` : `当前浏览器不支持 MP4，已按 ${EXPORT_VIDEO_FPS}fps 导出 WebM。`);
+    setStatus(extension === "mp4" ? "视频已实时录制为 MP4，实际帧率取决于设备性能。" : "当前浏览器不支持 MP4，已实时录制为 WebM，实际帧率取决于设备性能。");
     state.isExporting = false;
     if (wasPaused) sourceVideo.pause();
     setMediaButtons();
@@ -1249,6 +1313,7 @@ useGradient.addEventListener("change", () => {
   updateGradientControls();
   requestRender();
 });
+invertTone.addEventListener("change", requestRender);
 canvasScale.addEventListener("input", () => {
   updateCanvasScaleValue();
   requestRender();

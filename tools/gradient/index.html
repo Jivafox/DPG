@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gradient I · DPG</title>
+<script>if(self!==top)document.documentElement.classList.add('embedded')</script>
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
 <main class="app-shell">
   <aside class="panel" aria-label="生成参数">
     <div class="brand">
-      <p class="eyebrow">DPG / 04</p>
       <h1>Gradient I</h1>
       <p class="intro">随机生成和谐配色与柔和渐变的纹理画面，调节质感后导出高分辨率 PNG。</p>
     </div>
@@ -285,11 +285,32 @@
     return c;
   }
 
+  // 团块层单独画在一张限制尺寸的画布上再放大：
+  // 模糊半径随输出尺寸增长，超过显卡上限时浏览器会整层丢弃，高倍导出就只剩纸底
+  const BLOB_LAYER_MAX = 1600;
+  const blobLayer = document.createElement("canvas");
+  const bctx = blobLayer.getContext("2d");
+
+  // 滑杆连续拖动时合并到下一帧再画
+  let renderQueued = false;
+  function requestRender() {
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(() => { renderQueued = false; render(); });
+  }
+
   function render() {
     const W = state.renderW, H = state.renderH;
     $("canvasMeta").textContent = W + " × " + H;
     off.width = W; off.height = H;
     const rng = mulberry32(state.seedLayout);
+    // 每种颜色先各用一次再重复，保证调色板里的颜色都会出现
+    const deckRng = mulberry32((state.seedLayout ^ 0x9e3779b9) >>> 0);
+    const deck = state.colors.slice();
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(deckRng() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
 
     const p = {
       blobCount: +$("blobCount").value,
@@ -313,6 +334,8 @@
 
     const minDim = Math.min(W, H);
     const baseR = minDim * p.blobSize;
+    // 颗粒与散点以 1200 短边为基准等比放大，各预设和各导出倍率下占画面的比例一致
+    const unit = minDim / 1200;
 
     // 2. 渐变团块：两层绘制 —— 远景更模糊，近景略实，形成虚实
     const blobs = [];
@@ -322,7 +345,7 @@
         x: rng() * W,
         y: rng() * H,
         r: baseR * rScale * (0.7 + rng() * 0.6),
-        color: state.colors[Math.floor(rng() * state.colors.length)],
+        color: (rng(), deck[i % deck.length]),
         // depth 0=最远最虚 1=最近最实
         depth: rng(),
         alpha: p.alpha * (0.78 + rng() * 0.22),
@@ -332,6 +355,14 @@
     }
     blobs.sort((a, b) => a.depth - b.depth); // 远的先画
 
+    const k = Math.min(1, BLOB_LAYER_MAX / Math.max(W, H));
+    blobLayer.width = Math.max(1, Math.round(W * k));
+    blobLayer.height = Math.max(1, Math.round(H * k));
+    const octxMain = octx;
+    { // 这一段里的 octx 指向团块层
+    const octx = bctx;
+    octx.clearRect(0, 0, blobLayer.width, blobLayer.height);
+    octx.setTransform(blobLayer.width / W, 0, 0, blobLayer.height / H, 0, 0);
     for (const b of blobs) {
       // 模糊半径：小基础羽化保持饱和 + 由 depth 与 focus 决定的额外失焦
       const blurPx = b.r * p.soft * 0.10
@@ -339,7 +370,7 @@
       octx.save();
       octx.translate(b.x, b.y);
       octx.scale(b.squashX, b.squashY);
-      octx.filter = blurPx > 0.5 ? `blur(${blurPx.toFixed(1)}px)` : "none";
+      octx.filter = blurPx * k > 0.5 ? `blur(${(blurPx * k).toFixed(1)}px)` : "none";
       const g = octx.createRadialGradient(0, 0, 0, 0, 0, b.r);
       const [r, gg, bb] = hexToRgb(b.color);
       // 中心饱和、边缘柔和羽化，模拟喷漆/晕染
@@ -364,6 +395,11 @@
       octx.restore();
     }
     octx.filter = "none";
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    octxMain.imageSmoothingEnabled = true;
+    octxMain.imageSmoothingQuality = "high";
+    octxMain.drawImage(blobLayer, 0, 0, W, H);
 
     // 3. 散点（喷漆颗粒）：围绕每个团块喷洒 + 全画面稀疏飞点
     if (p.speck > 0) {
@@ -375,7 +411,7 @@
           const dist = b.r * (0.3 + rng() * rng() * 1.2); // 越靠外越稀
           const sx = b.x + Math.cos(ang) * dist * b.squashX;
           const sy = b.y + Math.sin(ang) * dist * b.squashY;
-          const sr = (0.5 + rng() * rng() * 3) * p.speckSize;
+          const sr = (0.5 + rng() * rng() * 3) * p.speckSize * unit;
           octx.globalAlpha = (0.35 + rng() * 0.6) * (1 - Math.min(dist / (b.r * 1.6), 0.75));
           octx.fillStyle = `rgb(${r},${gg},${bb})`;
           octx.beginPath();
@@ -391,7 +427,7 @@
         octx.globalAlpha = 0.2 + rng() * 0.55;
         octx.fillStyle = `rgb(${r},${gg},${bb})`;
         octx.beginPath();
-        octx.arc(rng() * W, rng() * H, (0.5 + rng() * 2.2) * p.speckSize, 0, Math.PI * 2);
+        octx.arc(rng() * W, rng() * H, (0.5 + rng() * 2.2) * p.speckSize * unit, 0, Math.PI * 2);
         octx.fill();
       }
       octx.globalAlpha = 1;
@@ -402,6 +438,10 @@
       if (!noisePattern || noisePattern.width !== 256) noisePattern = makeNoiseCanvas(256);
       const pat = octx.createPattern(noisePattern, "repeat");
       octx.save();
+      if (unit !== 1) {
+        pat.setTransform(new DOMMatrix().scale(unit));
+        octx.imageSmoothingEnabled = false;
+      }
       octx.globalCompositeOperation = "overlay";
       octx.globalAlpha = p.grain * 0.75;
       octx.fillStyle = pat;
@@ -432,20 +472,24 @@
     const scale = Math.min(maxW / state.renderW, maxH / state.renderH, 1);
     const vw = Math.max(1, Math.round(state.renderW * scale));
     const vh = Math.max(1, Math.round(state.renderH * scale));
-    preview.width = vw;
-    preview.height = vh;
+    // 位图按设备像素，不超过渲染尺寸；显示尺寸仍是 CSS 像素
+    const dpr = Math.min(window.devicePixelRatio || 1, state.renderW / vw);
+    preview.width = Math.max(1, Math.round(vw * dpr));
+    preview.height = Math.max(1, Math.round(vh * dpr));
+    preview.style.width = vw + "px";
+    preview.style.height = vh + "px";
     wrap.style.width = vw + "px";
     wrap.style.height = vh + "px";
     pctx.imageSmoothingEnabled = true;
     pctx.imageSmoothingQuality = "high";
-    pctx.drawImage(off, 0, 0, vw, vh);
+    pctx.drawImage(off, 0, 0, preview.width, preview.height);
   }
 
   // ---------- 控件绑定 ----------
   function bindSlider(id, valId, fmt) {
     const el = $(id), val = $(valId);
     const show = () => { val.textContent = fmt ? fmt(el.value) : el.value; };
-    el.addEventListener("input", () => { show(); render(); });
+    el.addEventListener("input", () => { show(); requestRender(); });
     show();
   }
   const f2 = v => (+v).toFixed(2);
@@ -501,31 +545,38 @@
     const scale = +$("exportScale").value;
     const baseW = state.renderW, baseH = state.renderH;
     const btn = $("btnDownload");
-
-    const doExport = () => {
-      const a = document.createElement("a");
-      a.download = `gradient-${state.renderW}x${state.renderH}@${scale}x.png`;
-      a.href = off.toDataURL("image/png");
-      a.click();
-    };
-
-    if (scale === 1) {
-      doExport();
-      return;
-    }
-    // 高倍导出：以相同种子按倍率重新渲染，导出后恢复原尺寸
-    btn.textContent = "正在渲染高分辨率…";
+    btn.textContent = scale === 1 ? "正在导出…" : "正在渲染高分辨率…";
     btn.disabled = true;
-    setTimeout(() => {
-      state.renderW = baseW * scale;
-      state.renderH = baseH * scale;
-      render();
-      doExport();
-      state.renderW = baseW;
-      state.renderH = baseH;
-      render();
+
+    const finish = () => {
+      if (scale !== 1) {
+        state.renderW = baseW;
+        state.renderH = baseH;
+        render();
+      }
       btn.textContent = "下载 PNG";
       btn.disabled = false;
+    };
+
+    // 高倍导出：以相同种子按倍率重新渲染，导出后恢复原尺寸
+    setTimeout(() => {
+      if (scale !== 1) {
+        state.renderW = baseW * scale;
+        state.renderH = baseH * scale;
+        render();
+      }
+      off.toBlob((blob) => {
+        if (blob) {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.download = `gradient-${baseW}x${baseH}@${scale}x.png`;
+          a.href = url;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        finish();
+        if (!blob) btn.textContent = "导出失败，请降低倍率";
+      }, "image/png");
     }, 30);
   });
 

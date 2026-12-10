@@ -4,13 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ASCII I · DPG</title>
+    <script>if(self!==top)document.documentElement.classList.add('embedded')</script>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <main class="app-shell">
       <aside class="panel">
         <div class="brand">
-          <div><p class="eyebrow">DPG / 01</p><h1>ASCII I</h1><p class="intro">将图片与视频转换为字符画。素材仅在本机处理。</p></div>
+          <div><h1>ASCII I</h1><p class="intro">将图片与视频转换为字符画。素材仅在本机处理。</p></div>
         </div>
 
         <section class="control-group">
@@ -98,6 +99,10 @@
         <section class="control-group">
           <h2>参数</h2>
           <div id="sliders" class="sliders"></div>
+          <label class="toggle-field">
+            <input id="invertTone" type="checkbox" />
+            <span>反向明暗采样</span>
+          </label>
         </section>
 
         <section class="control-group">

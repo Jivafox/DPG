@@ -1,12 +1,12 @@
 {
   "id": "ascii-motion",
   "name": "ASCII II",
-  "description": "将动态渐变转为字符画，调整图形、混合与颗粒，导出 PNG 或动画视频。",
+  "description": "Turn a moving gradient into ASCII art; tune shapes, blending, and grain, then export PNG or animated video.",
   "tags": ["字符画", "渐变", "动画"],
   "entry": "index.html",
-  "version": "2.0.1",
+  "version": "1.1.0",
   "created": "2026-09-29",
-  "updated": "2026-09-29",
+  "updated": "2026-12-09",
   "status": "published",
   "cover": "assets/cover.png",
   "capabilities": ["download"]
