@@ -103,3 +103,10 @@ select{-webkit-appearance:none;appearance:none;padding-left:10px;padding-right:3
 /* 嵌入态不显示参数面板的滚动条（仍可滚动；顶部有渐变模糊提示内容延续） */
 html.embedded .panel,html.embedded .panel *{scrollbar-width:none}
 html.embedded .panel::-webkit-scrollbar,html.embedded .panel *::-webkit-scrollbar{display:none}
+
+/* 面板：标识块固定在顶部，其余内容在横线以下滚动，不再滚到返回按钮底下；窄屏下面板随页面滚动，不单独分区 */
+.panel{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.panel>.brand{flex:none;margin-bottom:0;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.panel-body{flex:1;min-height:0;margin:0 -20px;padding:0 20px 20px;overflow-y:auto;overscroll-behavior:contain}
+.panel-body>:first-child{border-top:0}
+@media(max-width:860px){.panel{display:block;overflow:visible;padding-bottom:20px}.panel-body{margin:0;padding:0;overflow:visible}}

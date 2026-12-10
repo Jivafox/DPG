@@ -10,6 +10,7 @@
 <main class="app-shell">
 <aside class="panel" aria-label="印章参数">
 <div class="brand"><h1>Seal</h1><p class="intro">输入文字，持续按压生成一枚火漆印章。</p></div>
+<div class="panel-body">
 <section class="control-group">
 <label class="group-title" for="inscription">印章内容</label>
 <div class="input-wrap"><input id="inscription" autocomplete="off" placeholder="输入文字，开始制印" aria-describedby="status" maxlength="24"><span class="count">0 / 12</span></div>
@@ -22,6 +23,7 @@
 <div class="material-control"><label for="gloss">表面光泽 <output id="gloss-value" for="gloss">55%</output></label><input type="range" id="gloss" min="0" max="100" value="55"><div class="range-captions"><span>哑光</span><span>高光</span></div></div>
 <div class="material-control grain-control"><label class="grain-label" for="grain-enabled">磨砂颗粒 <input type="checkbox" id="grain-enabled" role="switch"></label><div class="grain-amount"><label for="grain">颗粒强度 <output id="grain-value" for="grain">40%</output></label><input type="range" id="grain" min="0" max="100" value="40" disabled><div class="range-captions"><span>细腻</span><span>粗粝</span></div></div></div>
 </section>
+</div>
 </aside>
 <section class="stage" aria-label="火漆预览">
 <div class="stage-toolbar"><span>预览</span><div class="status" id="status" role="status" aria-live="polite"><span class="dot"></span><span id="message">先写下文字，再唤醒这枚火漆</span></div></div>
