@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diffuse · DPG</title>
+<script>if(self!==top)document.documentElement.classList.add('embedded')</script>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<main class="app-shell">
+  <aside class="panel" aria-label="参数调整">
+    <div class="brand">
+      <h1>Diffuse</h1>
+      <p class="intro">用一到三个主色生成弥散背景，叠加细颗粒与像素纹理，按精确尺寸导出 PNG。全部在本机生成。</p>
+    </div>
+    <div class="section">
+      <div class="section-title">生成 Generate</div>
+      <div class="btn-row">
+        <button id="randomize" class="btn" type="button">换个构图</button>
+        <button id="randomizePalette" class="btn" type="button" title="换一组色相，保留当前明暗层次">随机配色</button>
+      </div>
+      <div class="row">
+        <label for="seed">构图种子</label>
+        <div class="field-line">
+          <input id="seed" class="num-field" type="number" min="1" max="999999999" inputmode="numeric">
+          <button id="seedLock" class="icon-btn" type="button" aria-pressed="false" aria-label="锁定构图" title="锁定后，换个构图只更新纹理"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0"/></svg></button>
+        </div>
+      </div>
+      <div class="switch-row"><span title="关闭后预览与导出都只保留纯渐变">显示纹理</span><button type="button" class="switch" id="textureToggle" role="switch" aria-checked="true" aria-label="显示纹理"><span class="knob"></span></button></div>
+    </div>
+    <div class="section">
+      <div class="section-title">输出 Output</div>
+      <div class="row">
+        <label for="sizePreset">常用尺寸</label>
+        <select id="sizePreset">
+          <option value="800x480">横版 · 800 × 480</option>
+          <option value="1080x1350">竖版配图 · 1080 × 1350</option>
+          <option value="1600x900">横版封面 · 1600 × 900</option>
+          <option value="1200x1200">方形配图 · 1200 × 1200</option>
+          <option value="1920x1080">桌面宽屏 · 1920 × 1080</option>
+          <option value="1080x1920">手机竖屏 · 1080 × 1920</option>
+          <option value="custom">自定义尺寸</option>
+        </select>
+      </div>
+      <div class="field-line size-line">
+        <input id="width" class="num-field" type="number" min="64" max="4096" step="1" value="800" inputmode="numeric" aria-label="宽度（像素）" title="宽度，64–4096 px">
+        <button id="swapSize" class="icon-btn" type="button" aria-label="交换宽高" title="交换宽高"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8h13m-3-3 3 3-3 3M17 16H4m3 3-3-3 3-3"/></svg></button>
+        <input id="height" class="num-field" type="number" min="64" max="4096" step="1" value="480" inputmode="numeric" aria-label="高度（像素）" title="高度，64–4096 px">
+      </div>
+      <button id="export" class="btn btn-primary" type="button">导出 PNG</button>
+      <p class="hint" id="exportStatus" aria-live="polite"></p>
+    </div>
+    <div class="section">
+      <div class="section-title">氛围 Presets</div>
+      <div class="preset-grid" id="presetList"></div>
+      <div class="btn-row">
+        <button id="reset" class="btn" type="button" title="恢复当前配色预设，保留尺寸和构图种子">重置预设</button>
+        <button id="restoreDefaults" class="btn" type="button" title="恢复打开工具时的全部默认参数">恢复默认</button>
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-title">色彩 Color</div>
+      <div class="seg" id="colorCount" role="group" aria-label="主色数量">
+        <button type="button" data-count="1">单色</button>
+        <button type="button" data-count="2">双色</button>
+        <button type="button" data-count="3">三色</button>
+      </div>
+      <div class="palette" id="palette"></div>
+      <p class="hint" id="paletteHint"></p>
+    </div>
+    <div class="section">
+      <div class="section-title">弥散 Diffusion</div>
+      <div id="diffuseControls"></div>
+    </div>
+    <div class="section">
+      <div class="section-title">细颗粒 Grain</div>
+      <div id="grainControls"></div>
+    </div>
+    <div class="section">
+      <div class="section-title">像素 Pixels</div>
+      <div class="row">
+        <label for="textureMode">排列方式</label>
+        <select id="textureMode">
+          <option value="dither">细微点阵 · 柔和数字质感</option>
+          <option value="scatter">随机方块 · 不规则散布</option>
+          <option value="flow">流向点阵 · 轻微方向感</option>
+          <option value="streak">长短像素 · 等宽不等长</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="pixelBlend">混合模式</label>
+        <select id="pixelBlend">
+          <option value="normal">正常 · Normal</option>
+          <option value="darken">变暗 · Darken</option>
+          <option value="multiply">正片叠底 · Multiply</option>
+          <option value="color-burn">颜色加深 · Color Burn</option>
+          <option value="linear-burn">线性加深 · Linear Burn</option>
+          <option value="lighten">变亮 · Lighten</option>
+          <option value="screen">滤色 · Screen</option>
+          <option value="color-dodge">颜色减淡 · Color Dodge</option>
+          <option value="linear-dodge">线性减淡 · Linear Dodge</option>
+          <option value="overlay">叠加 · Overlay</option>
+          <option value="soft-light">柔光 · Soft Light</option>
+          <option value="hard-light">强光 · Hard Light</option>
+          <option value="difference">差值 · Difference</option>
+          <option value="exclusion">排除 · Exclusion</option>
+          <option value="hue">色相 · Hue</option>
+          <option value="saturation">饱和度 · Saturation</option>
+          <option value="color">颜色 · Color</option>
+          <option value="luminosity">明度 · Luminosity</option>
+        </select>
+      </div>
+      <div class="switch-row" id="pixelInkControl" hidden><label for="pixelInk">纹理颜色</label><input type="color" id="pixelInk" class="swatch" value="#808080"></div>
+      <div id="pixelControls"></div>
+      <button id="randomizeTexture" class="btn" type="button" title="只更新像素纹理，保留弥散背景与细颗粒">随机纹理</button>
+      <p class="hint" id="pixelSeedValue"></p>
+    </div>
+    <div class="collapse" id="streakOptions" hidden>
+      <button class="collapse-head" type="button" aria-expanded="false" aria-controls="streakBody"><span class="head-title">长短像素 Streaks</span><span class="caret"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></button>
+      <div class="collapse-body" id="streakBody">
+        <div class="row">
+          <label for="pixelDirection">颗粒方向</label>
+          <select id="pixelDirection">
+            <option value="vertical">纵向 · 等宽不等高</option>
+            <option value="horizontal">横向 · 等高不等宽</option>
+            <option value="mixed">随机交替 · 横纵局部切换</option>
+          </select>
+        </div>
+        <div id="streakControls"></div>
+        <p class="hint" id="streakStats" aria-live="polite"></p>
+      </div>
+    </div>
+    <div class="collapse">
+      <button class="collapse-head" type="button" aria-expanded="false" aria-controls="recipeBody"><span class="head-title">参数文件 Recipe</span><span class="caret"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></button>
+      <div class="collapse-body" id="recipeBody">
+        <div class="btn-row">
+          <button id="importRecipe" class="btn" type="button">导入参数</button>
+          <button id="saveRecipe" class="btn" type="button">保存参数</button>
+        </div>
+        <p class="hint">把当前全部参数存成 JSON 文件，之后可以导入继续调整。</p>
+      </div>
+    </div>
+  </aside>
+  <section class="stage" aria-label="背景预览">
+    <div class="stage-toolbar">
+      <span>预览</span>
+      <div class="toolbar-right">
+        <span class="meta" id="canvasMeta">-</span>
+        <div class="seg" role="group" aria-label="预览缩放">
+          <button id="fitView" class="active" type="button" aria-pressed="true">适应</button>
+          <button id="actualView" type="button" aria-pressed="false" title="按原始像素显示，预览上限 1600 px">100%</button>
+        </div>
+      </div>
+    </div>
+    <div class="canvas-area" id="canvasArea"><canvas id="canvas" aria-label="弥散背景实时预览"></canvas></div>
+  </section>
+</main>
+<input id="recipeFile" type="file" accept="application/json,.json" hidden>
+<div class="toast" id="toast" role="status"></div>
+<script src="./app.js" defer></script>
+</body>
+</html>

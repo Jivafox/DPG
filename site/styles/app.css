@@ -123,9 +123,15 @@ body.has-window .finder .light { background: rgb(43 36 24 / 14%); } /* 后方窗
 @keyframes icon-spin { from { transform: rotate(-90deg) scale(.6); } }
 @keyframes icon-twinkle { 0%, 35% { transform: scale(0); opacity: 0; } 70% { transform: scale(1.5); opacity: 1; } }
 
-.pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.pane-title { padding: 26px 36px 8px; font-size: 22px; line-height: 1.2; font-weight: 600; letter-spacing: -.005em; }
-.pane-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 24px 18px; scrollbar-width: thin; scrollbar-color: rgb(0 0 0 / 22%) transparent; }
+.pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; --title-h: 60px; }
+.pane-title { position: relative; z-index: 2; pointer-events: none; padding: 26px 36px 8px; font-size: 22px; line-height: 1.2; font-weight: 600; letter-spacing: -.005em; }
+.pane-scroll { flex: 1; min-height: 0; overflow-y: auto; margin-top: calc(-1 * var(--title-h)); padding: calc(var(--title-h) + 8px) 24px 18px; scrollbar-width: none; --fade-top: calc(var(--title-h) + 10px); -webkit-mask-image: linear-gradient(#0000 calc(var(--fade-top) * .08), rgb(0 0 0 / 28%) calc(var(--fade-top) * .55), #000 var(--fade-top)); mask-image: linear-gradient(#0000 calc(var(--fade-top) * .08), rgb(0 0 0 / 28%) calc(var(--fade-top) * .55), #000 var(--fade-top)); }
+.pane-scroll::-webkit-scrollbar { display: none; }
+/* 淡出区再叠一层渐变模糊：两层 backdrop-filter 各自用蒙版向下收掉，越靠顶边越糊；标题在其上，保持清晰 */
+.pane::before, .pane::after { content: ""; position: absolute; z-index: 1; top: 0; left: 0; right: 0; height: calc(var(--title-h) + 10px); pointer-events: none; }
+.pane::before { -webkit-backdrop-filter: blur(2.5px); backdrop-filter: blur(2.5px); -webkit-mask-image: linear-gradient(#000 55%, #0000); mask-image: linear-gradient(#000 55%, #0000); }
+.pane::after { -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); -webkit-mask-image: linear-gradient(#000 20%, #0000 75%); mask-image: linear-gradient(#000 20%, #0000 75%); }
+/* 滚动区向上延伸到标题背后：内容滚上去时穿过标题一带、用渐变蒙层逐渐淡出，不硬切。蒙层常驻，范围正好止于第一行内容的上沿，停在最顶端时不遮挡；不显示滚动条 */
 /* 每行四个，等宽撑满内容区，右侧不留空 */
 .tool-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: 6px 2px; }
 
@@ -170,6 +176,7 @@ body.has-window .finder .light { background: rgb(43 36 24 / 14%); } /* 后方窗
 .tool-card[data-tool="ascii-motion"] .stamp { --ink: #16224f; --sheet: #a3b4dc; }
 .tool-card[data-tool="gradient-curves"] .stamp { --ink: #28300d; --sheet: #a9b965; }
 .tool-card[data-tool="sphere"] .stamp { --ink: #ecebe5; --sheet: #3b3e46; }
+.tool-card[data-tool="diffuse"] .stamp { --ink: #24361a; --sheet: #dde5c6; }
 /* 满幅的渐变或色块封面不留死板的方框：一个角向纸面淡出，像没印满。淡出的角由 --fade-at 指定 */
 .tool-card:is([data-tool="ascii-motion"], [data-tool="gradient"], [data-tool="gradient-curves"], [data-tool="geometry"]) .tool-art.has-cover { -webkit-mask: radial-gradient(150% 150% at var(--fade-at, 0% 100%), #0000 6%, #000 46%); mask: radial-gradient(150% 150% at var(--fade-at, 0% 100%), #0000 6%, #000 46%); }
 .tool-card[data-tool="gradient"] { --fade-at: 100% 100%; } .tool-card[data-tool="gradient-curves"] { --fade-at: 0% 0%; } .tool-card[data-tool="geometry"] { --fade-at: 100% 100%; }
@@ -238,8 +245,9 @@ body.has-window .finder .light { background: rgb(43 36 24 / 14%); } /* 后方窗
   .sidebar-nav { flex-direction: row; gap: 4px; margin: 0; overflow-x: auto; scrollbar-width: none; }
   .sidebar-item { flex: none; height: 34px; gap: 7px; padding: 0 12px; font-size: 13px; }
   .sidebar-label { flex: none; }
+  .pane { --title-h: 48px; }
   .pane-title { padding: 18px 20px 6px; font-size: 20px; }
-  .pane-scroll { padding: 8px 10px 14px; }
+  .pane-scroll { padding: calc(var(--title-h) + 8px) 10px 14px; }
   .menubar { padding: 18px 14px 4px; }
   .brand { font-size: 26px; gap: 9px; } .mark { width: 28px; height: 28px; }
   .tagline { font-size: 12px; }

@@ -2,7 +2,7 @@
 
 Design Playground — 公开的交互工具与视觉实验工作空间。
 
-主站是一张流动的颗粒渐变桌面，内容装在毛玻璃的 Finder 式窗口里：左侧栏切换 All、Tools、Inspiration、Ideas，右侧以文件方式陈列；点开后在其上打开一个深色毛玻璃窗口运行，可关闭返回或铺满视口。工具自身沿用 V3 近黑界面。当前工作版本包含八个工具，最新视觉、封面和 Logo 变更见 [v0.3.0 发布准备记录](docs/releases/v0.3.0.md)。源码通过功能分支与 PR 管理，线上版本以 GitHub Release 和 Pages 部署记录为准。
+主站是一张流动的颗粒渐变桌面，内容装在毛玻璃的 Finder 式窗口里：左侧栏切换 All、Tools、Inspiration、Ideas，右侧以文件方式陈列；点开后在其上打开一个深色毛玻璃窗口运行，可关闭返回或铺满视口。工具自身沿用 V3 近黑界面。当前工作版本包含九个工具，最新视觉、封面和 Logo 变更见 [v0.3.0 发布准备记录](docs/releases/v0.3.0.md)。源码通过功能分支与 PR 管理，线上版本以 GitHub Release 和 Pages 部署记录为准。
 
 ## 本地运行
 
@@ -30,6 +30,7 @@ npm run preview
 | [Geometry](tools/geometry/index.html) | 几何构图与 PNG/SVG 导出 |
 | [Sphere](tools/sphere/index.html) | 可旋转的三维符号球 |
 | [Pixel](tools/pixel/index.html) | 图片转像素风，PNG/SVG 导出 |
+| [Diffuse](tools/diffuse/index.html) | 弥散背景加颗粒与像素纹理，PNG 导出 |
 
 以上工具已纳入本地构建；`published` 是构建资格，不表示已经上线。历史接入与验收记录保留当时的名称和视觉描述，当前视觉规范以 [设计系统 V4](docs/DESIGN_SYSTEM.md) 为准。
 
