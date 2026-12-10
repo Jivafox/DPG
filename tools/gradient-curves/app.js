@@ -492,17 +492,111 @@ function decodeState(encoded) {
   try {
     const json = decodeURIComponent(escape(atob(encoded)));
     const parsed = JSON.parse(json);
-    const def = createDefaultState();
-    return Object.assign({}, def, parsed, {
-      distortion: Object.assign({}, def.distortion, parsed.distortion),
-      glitter: Object.assign({}, def.glitter, parsed.glitter),
-      patterns: Object.assign({}, def.patterns, parsed.patterns),
-      beta: Object.assign({}, def.beta, parsed.beta),
-      curves: Object.assign({}, def.curves, parsed.curves),
-    });
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return sanitizeState(parsed);
   } catch (e) {
     return null;
   }
+}
+
+// 逐字段校验外来状态：类型不对、越界或不在枚举里的值回退到默认值
+function sanitizeState(parsed) {
+  const def = createDefaultState();
+  const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  const num = (v, fallback, min, max) =>
+    typeof v === "number" && isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+  const bool = (v, fallback) => (typeof v === "boolean" ? v : fallback);
+  const pick = (v, list, fallback) => (list.indexOf(v) >= 0 ? v : fallback);
+  const hex = (v, fallback) =>
+    typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : fallback;
+  const overlayModes = ["Normal"].concat(OVERLAY_BLEND_MODES);
+
+  const out = def;
+  out.width = Math.round(num(parsed.width, def.width, 16, 8192));
+  out.height = Math.round(num(parsed.height, def.height, 16, 8192));
+  out.globalBlend = pick(parsed.globalBlend, BLEND_MODES, def.globalBlend);
+  out.feather = num(parsed.feather, def.feather, 0, 200);
+  out.noise = num(parsed.noise, def.noise, 0, 100);
+  out.colorTemplate = pick(parsed.colorTemplate, COLOR_TEMPLATES, def.colorTemplate);
+  out.resolution = pick(parsed.resolution, [1, 2, 3, 4], def.resolution);
+  out.format = pick(parsed.format, ["PNG", "WebP"], def.format);
+
+  if (Array.isArray(parsed.colors)) {
+    const colors = [];
+    for (const c of parsed.colors.slice(0, 10)) {
+      const h = hex(c && c.hex, null);
+      if (h) colors.push({ hex: h, pos: num(c.pos, 0.5, 0, 1) });
+    }
+    if (colors.length >= 2) out.colors = colors;
+  }
+  out.amount = out.colors.length;
+  out.selectedColor = Math.round(num(parsed.selectedColor, 0, 0, out.colors.length - 1));
+
+  const d = obj(parsed.distortion), dd = def.distortion;
+  out.distortion = {
+    enabled: bool(d.enabled, dd.enabled),
+    expanded: bool(d.expanded, dd.expanded),
+    type: pick(d.type, DISTORTION_TYPES, dd.type),
+    intensity: num(d.intensity, dd.intensity, 0, 10),
+    scale: num(d.scale, dd.scale, 0.1, 3),
+    seed: num(d.seed, dd.seed, 0, 100),
+    octaves: Math.round(num(d.octaves, dd.octaves, 1, 8)),
+    lacunarity: num(d.lacunarity, dd.lacunarity, 1, 4),
+    persistence: num(d.persistence, dd.persistence, 0, 1),
+    warp: num(d.warp, dd.warp, 0, 5),
+    relief: num(d.relief, dd.relief, 0, 100),
+  };
+
+  const g = obj(parsed.glitter), dg = def.glitter;
+  out.glitter = {
+    enabled: bool(g.enabled, dg.enabled),
+    expanded: bool(g.expanded, dg.expanded),
+    density: num(g.density, dg.density, 0, 100),
+    sizeMin: num(g.sizeMin, dg.sizeMin, 0.1, 10),
+    sizeMax: num(g.sizeMax, dg.sizeMax, 0.1, 10),
+    opacity: num(g.opacity, dg.opacity, 0, 100),
+    blend: pick(g.blend, overlayModes, dg.blend),
+  };
+
+  const p = obj(parsed.patterns), dpat = def.patterns;
+  out.patterns = {
+    enabled: bool(p.enabled, dpat.enabled),
+    expanded: bool(p.expanded, dpat.expanded),
+    type: pick(p.type, PATTERN_TYPES, dpat.type),
+    dotSize: num(p.dotSize, dpat.dotSize, 1, 30),
+    distance: num(p.distance, dpat.distance, 6, 120),
+    color: hex(p.color, dpat.color),
+    opacity: num(p.opacity, dpat.opacity, 0, 100),
+    blend: pick(p.blend, overlayModes, dpat.blend),
+  };
+
+  const b = obj(parsed.beta), db = def.beta;
+  out.beta = {
+    expanded: bool(b.expanded, db.expanded),
+    animated: bool(b.animated, db.animated),
+    speed: num(b.speed, db.speed, 0.1, 4),
+    symmetry: bool(b.symmetry, db.symmetry),
+  };
+
+  const c = obj(parsed.curves), dc = def.curves;
+  const curve = (v, fallback) => {
+    const o = obj(v), res = {};
+    for (const key of ["p0", "p1", "p2", "p3"]) {
+      const pt = obj(o[key]);
+      if (typeof pt.x !== "number" || !isFinite(pt.x) || typeof pt.y !== "number" || !isFinite(pt.y)) return fallback;
+      res[key] = { x: num(pt.x, 0, -1, 2), y: num(pt.y, 0, -1, 2) };
+    }
+    return res;
+  };
+  out.curves = {
+    active: pick(c.active, ["x", "y"], dc.active),
+    x: curve(c.x, dc.x),
+    y: curve(c.y, dc.y),
+    smoothing: bool(c.smoothing, dc.smoothing),
+    visible: bool(c.visible, dc.visible),
+    inverted: bool(c.inverted, dc.inverted),
+  };
+  return out;
 }
 
 // ---------- 渲染引擎（Canvas 2D CPU 光栅化） ----------
@@ -520,6 +614,19 @@ function cubic(c, t) {
   };
 }
 
+// 补齐曲线未覆盖的区间：起点之前沿用第一个有效值，其余沿用左侧最近的值
+function fillLut(lut) {
+  let last = 0.5;
+  for (let i = 0; i < LUT_SIZE; i++) {
+    if (lut[i] >= 0) { last = lut[i]; break; }
+  }
+  for (let i = 0; i < LUT_SIZE; i++) {
+    if (lut[i] >= 0) last = lut[i];
+    else lut[i] = last;
+  }
+  return lut;
+}
+
 function buildXToY(c) {
   const lut = new Float32Array(LUT_SIZE).fill(-1);
   const N = 1024;
@@ -528,17 +635,7 @@ function buildXToY(c) {
     const idx = Math.min(LUT_SIZE - 1, Math.max(0, Math.round(p.x * (LUT_SIZE - 1))));
     lut[idx] = p.y;
   }
-  let last = 0.5;
-  for (let i = 0; i < LUT_SIZE; i++) {
-    if (lut[i] >= 0) last = lut[i];
-    else lut[i] = last;
-  }
-  last = lut[LUT_SIZE - 1];
-  for (let i = LUT_SIZE - 1; i >= 0; i--) {
-    if (lut[i] >= 0) last = lut[i];
-    else lut[i] = last;
-  }
-  return lut;
+  return fillLut(lut);
 }
 
 function buildYToX(c) {
@@ -549,17 +646,7 @@ function buildYToX(c) {
     const idx = Math.min(LUT_SIZE - 1, Math.max(0, Math.round(p.y * (LUT_SIZE - 1))));
     lut[idx] = p.x;
   }
-  let last = 0.5;
-  for (let i = 0; i < LUT_SIZE; i++) {
-    if (lut[i] >= 0) last = lut[i];
-    else lut[i] = last;
-  }
-  last = lut[LUT_SIZE - 1];
-  for (let i = LUT_SIZE - 1; i >= 0; i--) {
-    if (lut[i] >= 0) last = lut[i];
-    else lut[i] = last;
-  }
-  return lut;
+  return fillLut(lut);
 }
 
 function sampleLut(lut, t) {
@@ -569,6 +656,12 @@ function sampleLut(lut, t) {
   const a = lut[i];
   const b = lut[Math.min(LUT_SIZE - 1, i + 1)];
   return a + (b - a) * frac;
+}
+
+// 颗粒大小以设计宽度（1× 导出）为基准：一个颗粒在预览和各倍率导出里占画面的比例相同
+function grainScale(W, state) {
+  const ref = Math.max(16, +state.width || 16);
+  return Math.min(1, ref / W);
 }
 
 let grainTile = null;
@@ -725,6 +818,7 @@ function renderGradient(canvas, state, opts) {
 
   const symmetry = state.beta.symmetry;
   const aspectFix = 1 / Math.max(0.6, 1 / aspect);
+  const grainStep = grainScale(W, state);
   for (let y = 0; y < H; y++) {
     const v0 = y / H;
     const gyf = y / gstride;
@@ -733,8 +827,9 @@ function renderGradient(canvas, state, opts) {
     for (let x = 0; x < W; x++) {
       let u = x / W;
       let v = v0;
+      if (symmetry && u > 0.5) u = 1 - u;
       if (duGrid && dvGrid) {
-        const gxf = x / gstride;
+        const gxf = (u * W) / gstride;
         const gx0 = Math.min(gw - 2, Math.floor(gxf));
         const gtx = gxf - gx0;
         const i00 = gy0 * gw + gx0;
@@ -745,9 +840,6 @@ function renderGradient(canvas, state, opts) {
         const w01 = (1 - gtx) * gty, w11 = gtx * gty;
         u += duGrid[i00] * w00 + duGrid[i10] * w10 + duGrid[i01] * w01 + duGrid[i11] * w11;
         v += dvGrid[i00] * w00 + dvGrid[i10] * w10 + dvGrid[i01] * w01 + dvGrid[i11] * w11;
-      }
-      if (symmetry) {
-        u = u < 0.5 ? u : 1 - u;
       }
       const dA = (v - sampleLut(lutX, u)) * aspectFix;
       const dB = u - sampleLut(lutY, v);
@@ -763,7 +855,7 @@ function renderGradient(canvas, state, opts) {
       }
       let r = rgb.r, g = rgb.g, bch = rgb.b;
       if (grainAmt > 0) {
-        const gidx = (((y + grainOff) & 255) << 8) | ((x + grainOff) & 255);
+        const gidx = ((((y * grainStep) | 0) + grainOff) & 255) << 8 | ((((x * grainStep) | 0) + grainOff) & 255);
         const gr = (grain[gidx] - 0.5) * 2 * grainAmt * 48;
         r += gr; g += gr; bch += gr;
       }
@@ -786,15 +878,17 @@ function renderGradient(canvas, state, opts) {
 
 function drawGlitter(ctx, W, H, state, seed) {
   const g = state.glitter;
-  const rand = mulberry32(seed * 31337 + Math.round(g.density * 7 + g.sizeMin * 13 + g.sizeMax * 17));
-  const count = Math.round((g.density / 100) * (W * H) / 900);
+  // 数量按设计尺寸（1× 导出）计算，种子固定：预览与各倍率导出是同一批颗粒，调密度只增减颗粒
+  const rand = mulberry32(seed * 31337 + 4099);
+  const count = Math.round((g.density / 100) * (state.width * state.height) / 900);
+  const sizeLo = Math.min(g.sizeMin, g.sizeMax), sizeHi = Math.max(g.sizeMin, g.sizeMax);
   ctx.save();
   ctx.globalCompositeOperation = toCompositeOp(g.blend);
   ctx.globalAlpha = clamp01(g.opacity / 100);
   for (let i = 0; i < count; i++) {
     const x = rand() * W;
     const y = rand() * H;
-    const size = lerp(Math.min(g.sizeMin, g.sizeMax), Math.max(g.sizeMin, g.sizeMax), rand());
+    const size = lerp(sizeLo, sizeHi, rand());
     const bright = 200 + Math.floor(rand() * 55);
     const warm = rand() > 0.5;
     ctx.fillStyle = warm
@@ -915,6 +1009,8 @@ function renderBand(tmp, state, vStart, vEnd) {
     }
   }
   const aspectFix = 1 / Math.max(0.6, 1 / aspect);
+  const symmetry = state.beta.symmetry;
+  const grainStep = grainScale(W, state);
   for (let y = 0; y < H; y++) {
     const v0 = vStart + (y / H) * (vEnd - vStart);
     const gyf = y / gstride;
@@ -923,8 +1019,9 @@ function renderBand(tmp, state, vStart, vEnd) {
     for (let x = 0; x < W; x++) {
       let u = x / W;
       let v = v0;
+      if (symmetry && u > 0.5) u = 1 - u;
       if (duGrid && dvGrid) {
-        const gxf = x / gstride;
+        const gxf = (u * W) / gstride;
         const gx0 = Math.min(gw - 2, Math.floor(gxf));
         const gtx = gxf - gx0;
         const i00 = gy0 * gw + gx0;
@@ -936,7 +1033,6 @@ function renderBand(tmp, state, vStart, vEnd) {
         u += duGrid[i00] * w00 + duGrid[i10] * w10 + duGrid[i01] * w01 + duGrid[i11] * w11;
         v += dvGrid[i00] * w00 + dvGrid[i10] * w10 + dvGrid[i01] * w01 + dvGrid[i11] * w11;
       }
-      if (state.beta.symmetry) u = u < 0.5 ? u : 1 - u;
       const dA = (v - sampleLut(lutX, u)) * aspectFix;
       const dB = u - sampleLut(lutY, v);
       const a = smoothstep(-feather, feather, dA);
@@ -952,7 +1048,7 @@ function renderBand(tmp, state, vStart, vEnd) {
       let r = rgb.r, g = rgb.g, bch = rgb.b;
       if (grainAmt > 0) {
         const gy = Math.round(v0 * fullH);
-        const gidx = (((gy + 7919) & 255) << 8) | ((x + 7919) & 255);
+        const gidx = ((((gy * grainStep) | 0) + 7919) & 255) << 8 | ((((x * grainStep) | 0) + 7919) & 255);
         const gr = (grain[gidx] - 0.5) * 2 * grainAmt * 48;
         r += gr; g += gr; bch += gr;
       }
@@ -1010,12 +1106,15 @@ function fitBox() {
 // ---------- 渲染调度：40ms 防抖 + 动画 rAF ----------
 function renderStatic() {
   if (state.beta.animated || box.w === 0) return;
-  const rs = Math.min(1, 900 / box.w);
+  // 按设备像素渲染，像素总量封顶，避免高分屏上被浏览器拉伸发虚
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const rs = Math.min(dpr, Math.sqrt(PREVIEW_PIXELS / (box.w * box.h)));
   preview.width = Math.max(1, Math.round(box.w * rs));
   preview.height = Math.max(1, Math.round(box.h * rs));
   renderGradient(preview, state, { time: 0 });
 }
 
+const PREVIEW_PIXELS = 2000000;
 let renderTimer = null;
 function scheduleRender() {
   if (state.beta.animated) return;
@@ -1363,9 +1462,9 @@ btnExport.addEventListener("click", async () => {
       const a = document.createElement("a");
       a.href = url;
       a.download = "gradient-curves-" + canvas.width + "x" + canvas.height +
-        "." + (state.format === "WebP" ? "webp" : "png");
+        "." + (blob.type === "image/webp" ? "webp" : "png");
       a.click();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
   } finally {
     exporting = false;
@@ -1546,11 +1645,25 @@ $("btnRandomColors").addEventListener("click", () => {
 });
 
 function applyAmount(n) {
-  n = Math.round(n);
+  n = Math.min(10, Math.max(2, Math.round(n)));
   state.amount = n;
-  const palette = generatePalette(state.colorTemplate, n);
-  state.colors = palette.map((hex, i) => ({ hex, pos: n === 1 ? 0.5 : i / (n - 1) }));
-  state.selectedColor = 0;
+  const colors = state.colors.slice();
+  while (colors.length > n) colors.pop();
+  while (colors.length < n) {
+    // 新色标放进最大的空档，颜色取自当前模板，已有色标保持不动
+    const sorted = colors.slice().sort((a, b) => a.pos - b.pos);
+    let pos = 0.5, gap = -1;
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const g = sorted[i + 1].pos - sorted[i].pos;
+      if (g > gap) { gap = g; pos = (sorted[i].pos + sorted[i + 1].pos) / 2; }
+    }
+    if (sorted.length && sorted[0].pos > gap) { gap = sorted[0].pos; pos = 0; }
+    if (sorted.length && 1 - sorted[sorted.length - 1].pos > gap) pos = 1;
+    const fresh = generatePalette(state.colorTemplate, n);
+    colors.push({ hex: fresh[colors.length % fresh.length], pos });
+  }
+  state.colors = colors;
+  state.selectedColor = Math.min(state.selectedColor, n - 1);
   rebuildStrip();
   syncHex();
   scheduleRender();
@@ -1730,6 +1843,22 @@ $("tplClose").addEventListener("click", closeTemplates);
 $("tplBackdrop").addEventListener("click", closeTemplates);
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("tplModal").hidden) closeTemplates();
+});
+
+// 同一标签页里换了分享链接时直接载入
+window.addEventListener("hashchange", () => {
+  const hash = window.location.hash;
+  if (hash.indexOf("#s=") !== 0) return;
+  const decoded = decodeState(hash.slice(3));
+  if (!decoded) return;
+  const wasAnimated = state.beta.animated;
+  state = decoded;
+  fitBox();
+  syncUI();
+  updateOverlay();
+  if (state.beta.animated) startAnim();
+  else if (wasAnimated) stopAnim();
+  else scheduleRender();
 });
 
 // ---------- 自适应与启动 ----------

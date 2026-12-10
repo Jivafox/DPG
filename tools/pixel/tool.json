@@ -1,0 +1,13 @@
+{
+  "id": "pixel",
+  "name": "Pixel",
+  "description": "Turn images into pixel art in mono or original color; crisp edges, a palette drawn from the image, and dithering kept away from edges; export PNG or SVG.",
+  "tags": ["像素", "图片", "抖动"],
+  "entry": "index.html",
+  "version": "1.1.0",
+  "created": "2026-12-04",
+  "updated": "2026-12-09",
+  "status": "published",
+  "cover": "assets/cover.png",
+  "capabilities": ["download"]
+}

@@ -1,51 +1,109 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#09090b">
-  <meta name="description" content="DPG — 一个收集实用工具与视觉实验的小小空间。">
+  <meta name="theme-color" content="#f1e9d6">
+  <meta name="description" content="DPG — a small space for handy tools and visual experiments.">
   <title>DPG — Design Playground</title>
   <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="./assets/fonts/lora-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./styles/tokens.css">
   <link rel="stylesheet" href="./styles/app.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">跳到主要内容</a>
-  <header class="site-header">
-    <a class="brand" href="./" data-home aria-label="DPG 首页"><img src="./assets/mark.svg" alt="" width="28" height="28"><span>DPG</span><span class="brand-caption">Design Playground</span></a>
-    <span class="header-note"><span class="status-dot" aria-hidden="true"></span>想法的练习场</span>
-  </header>
+  <canvas id="backdrop" class="backdrop" aria-hidden="true"></canvas>
+  <div class="grain" aria-hidden="true"></div>
+  <!-- 标识的液态滤镜：缓慢变化的噪声推挤轮廓，再经模糊与透明度阈值把尖角融成水滴般的边缘 -->
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <filter id="liquid" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+      <!-- 节奏不匀：噪声形态有时缓缓漂移、有时很快换一副样子；推挤的力度另按一条更长的时间线起伏，偶尔猛地鼓一下。
+           两条时间线（13 秒、17 秒）和样式里的 11 秒互不整除，合起来很久才重复 -->
+      <feTurbulence type="fractalNoise" baseFrequency="0.034" numOctaves="2" seed="4" result="flow">
+        <animate attributeName="baseFrequency" dur="13s" values="0.028 0.038;0.031 0.036;0.046 0.026;0.040 0.032;0.027 0.047;0.030 0.042;0.028 0.038" keyTimes="0;0.30;0.38;0.62;0.70;0.92;1" calcMode="spline" keySplines=".4 0 .6 1;.2 0 .1 1;.4 0 .6 1;.2 0 .1 1;.4 0 .6 1;.4 0 .6 1" repeatCount="indefinite"/>
+      </feTurbulence>
+      <feDisplacementMap in="SourceGraphic" in2="flow" scale="9" xChannelSelector="R" yChannelSelector="G" result="moved">
+        <animate attributeName="scale" dur="17s" values="7;8;17;9;6;7;14;8;7" keyTimes="0;0.22;0.27;0.36;0.55;0.71;0.75;0.84;1" calcMode="spline" keySplines=".4 0 .6 1;.1 .7 .2 1;.3 0 .4 1;.4 0 .6 1;.4 0 .6 1;.1 .7 .2 1;.3 0 .4 1;.4 0 .6 1" repeatCount="indefinite"/>
+      </feDisplacementMap>
+      <feGaussianBlur in="moved" stdDeviation="1.1" result="soft"/>
+      <feColorMatrix in="soft" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 16 -6"/>
+    </filter>
+    <!-- 压印：字形内只留极淡的底色，左上内缘落阴影、右下内缘受光，像压进纸里的凹字。
+         整体再乘一层低频噪声：压力不匀，有的边清楚、有的边几乎看不出，若隐若现 -->
+    <filter id="deboss" x="-5%" y="-20%" width="110%" height="140%" color-interpolation-filters="sRGB">
+      <feOffset in="SourceAlpha" dx="1.2" dy="1.4" result="pushed"/>
+      <feGaussianBlur in="pushed" stdDeviation="1" result="pushedSoft"/>
+      <feComposite in="SourceAlpha" in2="pushedSoft" operator="out" result="shadeEdge"/>
+      <feFlood flood-color="#2b2418" flood-opacity="0.3"/><feComposite in2="shadeEdge" operator="in" result="shade"/>
+      <feOffset in="SourceAlpha" dx="-1" dy="-1.2" result="pulled"/>
+      <feGaussianBlur in="pulled" stdDeviation="0.8" result="pulledSoft"/>
+      <feComposite in="SourceAlpha" in2="pulledSoft" operator="out" result="lightEdge"/>
+      <feFlood flood-color="#fff" flood-opacity="0.75"/><feComposite in2="lightEdge" operator="in" result="light"/>
+      <feFlood flood-color="#2b2418" flood-opacity="0.035"/><feComposite in2="SourceAlpha" operator="in" result="well"/>
+      <feMerge result="pressed"><feMergeNode in="well"/><feMergeNode in="shade"/><feMergeNode in="light"/></feMerge>
+      <feTurbulence type="fractalNoise" baseFrequency="0.011 0.016" numOctaves="3" seed="7" result="pressure"/>
+      <feColorMatrix in="pressure" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  3.4 0 0 0 -1.15" result="uneven"/>
+      <feComposite in="pressed" in2="uneven" operator="in"/>
+    </filter>
+  </svg>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="masthead">
+    <header class="menubar">
+      <a class="brand" href="./" data-home aria-label="DPG home"><span class="mark" aria-hidden="true"><i></i></span><span>DPG</span></a>
+      <p class="tagline">A playground for design, interaction, and everything in between.</p>
+      <!-- 指到或聚焦某枚邮票时，在这里展开该工具的简要说明；邮票本身已含同样的文字，这里对读屏隐藏 -->
+      <div id="tool-hint" class="tool-hint" aria-hidden="true"><div class="tool-hint-body"><strong id="tool-hint-name"></strong><span id="tool-hint-text"></span></div></div>
+    </header>
+  </div>
   <main id="main" tabindex="-1">
-    <section id="home" class="home" aria-labelledby="home-title">
-      <div class="intro">
-        <h1 id="home-title">Design Playground</h1>
-        <p class="intro-copy">A playground for design, interaction, and everything in between.</p>
+    <div class="finder-shadow" aria-hidden="true"></div>
+    <section id="home" class="window finder" aria-labelledby="home-title">
+      <!-- 卡片底部的压印大字：跟随当前分类，仅作装饰 -->
+      <div id="home-press" class="finder-press" aria-hidden="true">All</div>
+      <aside class="sidebar">
+        <div class="lights" aria-hidden="true"><span class="light light-close"></span><span class="light light-min"></span><span class="light light-zoom"></span></div>
+        <nav class="sidebar-nav" aria-label="Categories">
+          <a class="sidebar-item" href="./" data-view="all">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>
+            <span class="sidebar-label">All</span><span class="sidebar-count"></span>
+          </a>
+          <a class="sidebar-item" href="./" data-view="tool">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><g class="knob-a"><path d="M3 6h7M14 6h3"/><circle cx="12" cy="6" r="2"/></g><g class="knob-b"><path d="M3 14h3M10 14h7"/><circle cx="8" cy="14" r="2"/></g></svg>
+            <span class="sidebar-label">Tools</span><span class="sidebar-count"></span>
+          </a>
+          <a class="sidebar-item" href="./" data-view="inspiration">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 14.5h5M8.5 17h3M10 3a5 5 0 0 0-3 9c.6.5.9 1.2 1 2.5h4c.1-1.3.4-2 1-2.5A5 5 0 0 0 10 3Z"/></svg>
+            <span class="sidebar-label">Inspiration</span><span class="sidebar-count"></span>
+          </a>
+          <a class="sidebar-item" href="./" data-view="idea">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l1.7 4.8 4.8 1.7-4.8 1.7L10 15.5l-1.7-4.8L3.5 9l4.8-1.7L10 2.5Z"/><path class="twinkle" d="M15.5 14v3M14 15.5h3"/></svg>
+            <span class="sidebar-label">Ideas</span><span class="sidebar-count"></span>
+          </a>
+        </nav>
+      </aside>
+      <div class="pane">
+        <h1 id="home-title" class="pane-title">All</h1>
+        <div class="pane-scroll">
+          <p id="catalog-status" class="notice" role="status">Loading…</p>
+          <button id="retry-catalog" class="button" type="button" hidden>Reload</button>
+          <div id="tool-list" class="tool-list"></div>
+        </div>
       </div>
-      <section class="collection" aria-labelledby="collection-title">
-        <div class="section-heading"><h2 id="collection-title">全部工具 <span id="tool-count" class="count"></span></h2><span>慢慢积累，持续更新</span></div>
-        <p id="catalog-status" class="notice" role="status">正在载入工具…</p>
-        <button id="retry-catalog" class="button" type="button" hidden>重新加载</button>
-        <div id="tool-list" class="tool-list"></div>
-      </section>
-      <footer class="site-footer"><span>DPG / Design Playground</span><span>从一个小小的想法开始。</span></footer>
     </section>
-    <section id="detail" class="detail" hidden aria-labelledby="detail-title">
-      <div class="detail-toolbar">
-        <a class="back-link" href="./" data-home><span aria-hidden="true">←</span> 全部工具</a>
-        <div class="detail-name"><h1 id="detail-title" tabindex="-1"></h1><span id="detail-version" class="version"></span></div>
-        <a id="open-tool" class="button button-primary" target="_blank" rel="noopener">独立打开 <span aria-hidden="true">↗</span></a>
-      </div>
-      <div class="detail-summary"><p id="detail-description"></p><span id="detail-tags" class="tags"></span></div>
+    <section id="detail" class="window app-window" hidden aria-labelledby="detail-title">
+      <div class="app-glass" aria-hidden="true"></div>
+      <h1 id="detail-title" class="visually-hidden" tabindex="-1"></h1>
+      <div id="window-fade" class="window-fade" hidden aria-hidden="true"></div>
+      <a class="back-link back-button" href="./" data-home aria-label="Back to home"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 3.5 5 8l4.5 4.5"/></svg><span>Back</span></a>
       <div id="frame-region" class="frame-region">
-        <div id="frame-status" class="frame-status" role="status"><p id="frame-message">正在打开工具…</p><button id="retry-tool" class="button" type="button" hidden>重试</button></div>
+        <div id="frame-status" class="frame-status" role="status"><p id="frame-message">Opening…</p><button id="retry-tool" class="button button-on-dark" type="button" hidden>Retry</button></div>
       </div>
     </section>
-    <section id="not-found" class="not-found" hidden aria-labelledby="error-title">
-      <p class="eyebrow">NOT FOUND</p><h1 id="error-title" tabindex="-1">这个工具暂时不在这里。</h1><p>链接可能有误，或工具已下架。回首页看看其他工具吧。</p><a href="./" data-home class="button">← 返回首页</a>
+    <section id="not-found" class="window dialog" hidden aria-labelledby="error-title">
+      <p class="eyebrow">NOT FOUND</p><h1 id="error-title" tabindex="-1">This item isn’t here.</h1><p>The link may be wrong, or the item was removed. Head back and browse the rest.</p><a href="./" data-home class="button button-primary">← Back to all</a>
     </section>
   </main>
-  <noscript><p class="notice">请启用 JavaScript 查看工具列表与运行工具。</p></noscript>
+  <noscript><p class="notice noscript">Please enable JavaScript to browse and run the tools.</p></noscript>
 </body>
 </html>

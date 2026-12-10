@@ -1,13 +1,16 @@
 :root {
   color-scheme: dark;
-  --bg: oklch(0.145 0 0);
-  --panel: oklch(0.205 0 0);
-  --panel-2: oklch(0.269 0 0);
-  --line: oklch(1 0 0 / 10%);
-  --line-strong: oklch(1 0 0 / 15%);
-  --text: oklch(0.985 0 0);
-  --muted: oklch(0.708 0 0);
+  --bg: #08090a;
+  --panel: #0f1011;
+  --panel-2: oklch(1 0 0 / 5%);
+  --hover: oklch(1 0 0 / 9%);
+  --line: oklch(1 0 0 / 8%);
+  --line-strong: oklch(1 0 0 / 14%);
+  --text: #f7f8f8;
+  --muted: #8a8f98;
+  --faint: #62666d;
   --accent: #fff;
+  --primary: #e6e6e6;
   --focus: #fff;
   --danger: #ff8e8e;
 }
@@ -34,22 +37,24 @@ button,
 select,
 input[type="text"],
 input[type="number"] {
-  min-height: 38px;
+  min-height: 32px;
   border: 1px solid var(--line);
-  border-radius: 7px;
-  background: oklch(0.145 0 0);
+  border-radius: 6px;
+  background: var(--panel-2);
   color: var(--text);
 }
 
 button {
   padding: 0 12px;
-  background: oklch(0.269 0 0);
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background 150ms ease-out, border-color 150ms ease-out;
 }
 
 button:hover:not(:disabled) {
   border-color: var(--line-strong);
-  background: oklch(0.32 0 0);
+  background: var(--hover);
 }
 
 button:focus-visible,
@@ -68,7 +73,7 @@ select:disabled {
 }
 
 button.secondary {
-  background: oklch(0.145 0 0);
+  background: transparent;
   color: var(--muted);
 }
 
@@ -84,7 +89,7 @@ button.secondary {
   border-right: 1px solid var(--line);
   background: var(--panel);
   padding: 22px;
-  scrollbar-color: oklch(0.32 0 0) transparent;
+  scrollbar-color: oklch(1 0 0 / 14%) transparent;
 }
 
 .brand {
@@ -121,7 +126,8 @@ button.secondary {
 
 h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1.3;
 }
 
@@ -150,8 +156,8 @@ h2 {
 }
 
 .mini-button {
-  width: 32px;
-  min-height: 30px;
+  width: 28px;
+  min-height: 28px;
   padding: 0;
   font-size: 13px;
 }
@@ -160,11 +166,11 @@ h2 {
   position: relative;
   display: grid;
   gap: 6px;
-  min-height: 88px;
+  min-height: 76px;
   margin-top: 12px;
-  padding: 15px;
-  border: 1px dashed oklch(1 0 0 / 15%);
-  border-radius: 8px;
+  padding: 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
   background: var(--panel-2);
   cursor: pointer;
   transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
@@ -186,7 +192,7 @@ h2 {
 
 .drop-zone span {
   align-self: end;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .drop-zone small,
@@ -213,11 +219,11 @@ h2 {
 
 .field input[type="color"] {
   width: 100%;
-  height: 38px;
+  height: 32px;
   border: 1px solid var(--line);
-  border-radius: 7px;
-  background: oklch(0.145 0 0);
-  padding: 4px;
+  border-radius: 6px;
+  background: var(--panel-2);
+  padding: 3px;
 }
 
 .field.is-disabled {
@@ -281,12 +287,12 @@ h2 {
 .parameter-block {
   margin-top: 14px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: oklch(0.145 0 0);
+  border-radius: 6px;
+  background: transparent;
 }
 
 .parameter-block summary {
-  padding: 11px 12px;
+  padding: 9px 12px;
   color: var(--muted);
   cursor: pointer;
   font-size: 11px;
@@ -313,7 +319,7 @@ h2 {
   gap: 8px;
   align-items: center;
   margin-top: 13px;
-  color: oklch(0.556 0 0);
+  color: var(--faint);
   font-size: 10px;
 }
 
@@ -337,8 +343,8 @@ h2 {
   min-width: 70px;
   height: 38px;
   border: 1px solid var(--line);
-  border-radius: 7px;
-  background: oklch(0.145 0 0);
+  border-radius: 6px;
+  background: var(--panel-2);
   color: var(--text);
   font-size: 12px;
   overflow: hidden;
@@ -365,7 +371,7 @@ h2 {
   display: grid;
   place-items: center;
   height: 100%;
-  color: oklch(0.556 0 0);
+  color: var(--faint);
   font-size: 10px;
   letter-spacing: -2px;
 }
@@ -447,7 +453,7 @@ input[type="range"] {
 }
 
 .dimension-times {
-  padding-bottom: 10px;
+  padding-bottom: 7px;
   color: var(--muted);
 }
 
@@ -486,16 +492,16 @@ input[type="range"] {
 
 .export-progress {
   width: 100%;
-  height: 8px;
+  height: 4px;
   margin-top: 12px;
   overflow: hidden;
   border: 0;
   border-radius: 999px;
-  background: oklch(0.269 0 0);
+  background: var(--panel-2);
 }
 
 .export-progress::-webkit-progress-bar {
-  background: oklch(0.269 0 0);
+  background: transparent;
 }
 
 .export-progress::-webkit-progress-value,
@@ -509,7 +515,7 @@ input[type="range"] {
 
 .stage {
   display: grid;
-  grid-template-rows: 52px minmax(0, 1fr);
+  grid-template-rows: 44px minmax(0, 1fr);
   min-width: 0;
   background: #050505;
 }
@@ -599,30 +605,64 @@ input[type="range"] {
 }
 
 /* DPG tool controls and responsive preview. */
-body {font-size:14px;line-height:1.5}
-h1 {font-size:24px;line-height:1.2;margin:6px 0 10px;letter-spacing:-.6px}
-.eyebrow {color:var(--muted);font-size:11px;font-weight:500;letter-spacing:.12em}
+body {font-size:13px;line-height:1.5;font-feature-settings:"cv01","ss03";-webkit-font-smoothing:antialiased}
+h1 {font-size:18px;line-height:1.3;margin:6px 0 8px;font-weight:600;letter-spacing:-.015em}
+.eyebrow {color:var(--faint);font:11px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
 .brand-subtitle,.section-note,.field,.slider-row label,.slider-row output,.status-text,.toggle-field {font-size:12px}
 .app-shell {grid-template-columns:340px minmax(0,1fr);height:100dvh;overflow:hidden}
 .stage,.canvas-wrap {background:var(--bg)}
-.panel {padding:24px;height:100%;min-height:0}
+.panel {padding:20px;height:100%;min-height:0}
 .stage {min-height:0}
-button,select,input[type=text],input[type=number] {min-height:36px;background:var(--panel-2)}
-button {border-radius:8px}
-select,input[type=text],input[type=number] {border-radius:6px}
-button:hover:not(:disabled) {background:oklch(0.32 0 0)}
-[data-export-png="1"],#exportVideo {background:var(--accent);border-color:var(--accent);color:oklch(0.205 0 0)}
-[data-export-png="1"]:hover:not(:disabled),#exportVideo:hover:not(:disabled) {background:oklch(0.87 0 0)}
+[data-export-png="1"],#exportVideo {background:var(--primary);border-color:var(--primary);color:var(--bg)}
+[data-export-png="1"]:hover:not(:disabled),#exportVideo:hover:not(:disabled) {background:#fff;border-color:#fff}
 .drop-zone:focus-within {outline:2px solid var(--focus);outline-offset:2px}
 .drop-zone input {pointer-events:auto}
 .three-colors {grid-template-columns:1fr}
-.three-colors .color-control {grid-template-columns:38px minmax(0,1fr)}
+.three-colors .color-control {grid-template-columns:32px minmax(0,1fr)}
 .brand-subtitle {line-height:1.65}
 a {color:var(--muted)}
-.glyph-chip {height:auto;min-height:38px;grid-template-columns:12px 34px 24px 24px 24px}
-.glyph-move,.glyph-delete {min-height:36px;padding:0;width:24px}
+.glyph-chip {height:auto;min-height:32px;grid-template-columns:12px 34px 24px 24px 24px}
+.glyph-move,.glyph-delete {min-height:30px;padding:0;width:24px}
 .glyph-move {border:0;background:transparent;font-size:12px}
-.stage-toolbar {height:auto;min-height:52px;flex-wrap:wrap;gap:4px 16px;padding:10px 18px}
+.stage-toolbar {height:auto;min-height:44px;flex-wrap:wrap;gap:4px 16px;padding:8px 16px}
 @media(max-width:900px){.app-shell{display:flex;flex-direction:column;height:auto;overflow:visible}.stage{order:-1;min-height:0}.canvas-wrap{padding:16px;min-height:220px}.panel{height:auto;overflow:visible;border-right:0}#outputCanvas{max-height:40vh;max-width:100%}.three-colors{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:520px){.panel{padding:20px}.three-colors{grid-template-columns:1fr}.stage-toolbar{font-size:11px}.canvas-wrap{padding:12px;min-height:180px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+/* 站内嵌入（index.html 头部脚本在被 iframe 承载时加 .embedded）：底色交给主站的深色毛玻璃窗口，
+   参数面板透明并在顶部给窗口圆点让位（圆点下方的渐变模糊由主站窗口叠加），舞台收成一个深色圆角容器。独立打开时不生效；
+   窄屏下舞台吸顶，保持不透明，信息条左侧给圆点让位，面板不再额外留白 */
+html.embedded,html.embedded body{background:transparent}
+html.embedded{--muted:#a6abb3;--faint:#868b93;--line:oklch(1 0 0 / 11%)}
+html.embedded .panel{background:transparent;border-right:0}
+@media(min-width:901px){
+  html.embedded .panel{padding-top:52px}
+  html.embedded .stage{margin:12px 12px 12px 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:rgb(6 7 8 / 58%)}
+  html.embedded .canvas-wrap{background:transparent}
+}
+@media(max-width:900px){html.embedded .stage-toolbar{padding-left:64px}}
+
+/* 控件统一：滑杆不用系统外观与描边——4px 细轨、已填充段与圆形滑块，填充段由滑块的 border-image 向两侧延伸画出，无需脚本；
+   下拉框自绘箭头并与右边缘留出间距 */
+input[type=range]{-webkit-appearance:none;appearance:none;height:16px;padding:0;border:0;border-radius:8px;background:none;overflow:hidden;cursor:pointer;--range-fill:#f7f8f8;--range-track:oklch(1 0 0 / 14%)}
+input[type=range]::-webkit-slider-runnable-track{height:16px;border:0;background:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;border:0;border-radius:50%;background:#fff;border-image:linear-gradient(90deg,var(--range-fill) 50%,var(--range-track) 0) 0 1/calc(50% - 2px) 100vw/0 100vw}
+input[type=range]::-moz-range-track{height:16px;border:0;background:none}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:#fff;border-image:linear-gradient(90deg,var(--range-fill) 50%,var(--range-track) 0) 0 1/calc(50% - 2px) 100vw/0 100vw}
+input[type=range]:disabled{cursor:not-allowed}
+select,.field select{-webkit-appearance:none;appearance:none;padding-left:10px;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23a6abb3' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:12px}
+/* 下拉菜单：支持 appearance:base-select 的浏览器里，菜单改为从控件下方展开的深色浮层（放不下时翻到上方），
+   不再用系统弹出菜单盖住控件本身；不支持的浏览器保持系统菜单 */
+@supports (appearance:base-select){
+  select,.field select,select::picker(select){-webkit-appearance:base-select;appearance:base-select}
+  select,.field select{display:flex;align-items:center}
+  select::picker-icon{display:none}
+  select::picker(select){margin:4px 0;padding:4px;min-width:anchor-size(width);border:1px solid oklch(1 0 0 / 14%);border-radius:8px;background:#1c1d21;color:#f7f8f8;box-shadow:0 12px 32px rgb(0 0 0 / 45%);font-size:13px}
+  select option{padding:6px 10px;border-radius:5px;gap:8px;min-height:0;cursor:pointer}
+  select option::checkmark{display:none}
+  select option:hover,select option:focus-visible{background:oklch(1 0 0 / 9%);outline:0}
+  select option:checked{background:oklch(1 0 0 / 14%);font-weight:500}
+}
+/* 嵌入态不显示参数面板的滚动条（仍可滚动；顶部有渐变模糊提示内容延续） */
+html.embedded .panel,html.embedded .panel *{scrollbar-width:none}
+html.embedded .panel::-webkit-scrollbar,html.embedded .panel *::-webkit-scrollbar{display:none}

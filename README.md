@@ -2,7 +2,7 @@
 
 Design Playground — 公开的交互工具与视觉实验工作空间。
 
-主站采用 V2 中性深色主题与白色高亮，通过响应式网格直接展示全部工具；点击进入站内运行页，可返回首页或独立打开。不设分类、搜索或筛选。当前工作版本包含七个工具，最新视觉、封面和 Logo 变更见 [v0.3.0 发布准备记录](docs/releases/v0.3.0.md)。源码通过功能分支与 PR 管理，线上版本以 GitHub Release 和 Pages 部署记录为准。
+主站是一张流动的颗粒渐变桌面，内容装在毛玻璃的 Finder 式窗口里：左侧栏切换 All、Tools、Inspiration、Ideas，右侧以文件方式陈列；点开后在其上打开一个深色毛玻璃窗口运行，可关闭返回或铺满视口。工具自身沿用 V3 近黑界面。当前工作版本包含八个工具，最新视觉、封面和 Logo 变更见 [v0.3.0 发布准备记录](docs/releases/v0.3.0.md)。源码通过功能分支与 PR 管理，线上版本以 GitHub Release 和 Pages 部署记录为准。
 
 ## 本地运行
 
@@ -29,13 +29,14 @@ npm run preview
 | [Gradient II](tools/gradient-curves/index.html) | 曲线场渐变、动画与图片导出 |
 | [Geometry](tools/geometry/index.html) | 几何构图与 PNG/SVG 导出 |
 | [Sphere](tools/sphere/index.html) | 可旋转的三维符号球 |
+| [Pixel](tools/pixel/index.html) | 图片转像素风，PNG/SVG 导出 |
 
-以上工具已纳入本地构建；`published` 是构建资格，不表示已经上线。历史接入与验收记录保留当时的名称和视觉描述，当前视觉规范以 [设计系统 V2](docs/DESIGN_SYSTEM.md) 为准。
+以上工具已纳入本地构建；`published` 是构建资格，不表示已经上线。历史接入与验收记录保留当时的名称和视觉描述，当前视觉规范以 [设计系统 V4](docs/DESIGN_SYSTEM.md) 为准。
 
 ## 规范与协作
 
 - [仓库蓝图](docs/REPOSITORY_SPEC.md)、[AGENTS.md](AGENTS.md)：范围、架构与执行顺序。
-- [设计系统](docs/DESIGN_SYSTEM.md)、[工具标准](docs/TOOL_STANDARD.md)：视觉与工具格式。
+- [设计系统](docs/DESIGN_SYSTEM.md)、[工具标准](docs/TOOL_STANDARD.md)、[工具参数面板规范](docs/TOOL_PANEL.md)：视觉、工具格式与面板组件。
 - [材料接收](docs/INTAKE_CHECKLIST.md)、[接入指南](docs/INTEGRATION_GUIDE.md)：用户提供原件，协作者自主整理；原始材料先在仓库外清理。
 - [内容政策](docs/CONTENT_POLICY.md)、[QA 清单](docs/QA_CHECKLIST.md)：私有规则、公开边界及检查要求。
 - [GitHub 工作流](docs/GITHUB_WORKFLOW.md)、[版本记录模板](docs/releases/TEMPLATE.md)：功能分支、推送确认、版本识别及回退。

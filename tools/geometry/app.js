@@ -12,13 +12,17 @@ function mulberry32(a){
 }
 let seed=(Math.random()*1e9)|0;
 let R=mulberry32(seed);
-function reseed(s){ seed=s>>>0; R=mulberry32(seed); }
+// 手绘抖动用独立的随机序列：抖动强弱、线条粗细只影响笔触，不会改变构图
+let JR=mulberry32((seed^0x9E3779B9)>>>0);
+function reseed(s){ seed=s>>>0; R=mulberry32(seed); JR=mulberry32((seed^0x9E3779B9)>>>0); }
+function jrnd(a,b){ return a+JR()*(b-a); }
 function rnd(a=1,b){ if(b===undefined){b=a;a=0;} return a+R()*(b-a); }
 function rndi(a,b){ return Math.floor(rnd(a,b+0.9999)); }
 function pick(arr){ return arr[Math.floor(R()*arr.length)]; }
 function chance(p){ return R()<p; }
 function gcd(a,b){ return b?gcd(b,a%b):a; }
 const PHI=(1+Math.sqrt(5))/2;
+const G1=1/PHI, G2=G1/PHI, G3=G2/PHI;   // 0.618 / 0.382 / 0.236
 const TAU=Math.PI*2;
 
 /* ============================================================
@@ -27,10 +31,6 @@ const TAU=Math.PI*2;
 // 半径/长度只允许取自这个比例数列（相对基准单位）
 const RATIOS=[1, 1/PHI, 1/2, 1/(PHI*PHI), 1/3, 2/3, 1/4];
 function pickRatio(){ return pick(RATIOS); }
-// 位置只允许落在经典分割点上：等分点 + 黄金分割点
-const DIVS=[1/4,1/3,1/2,2/3,3/4,1/PHI,1-1/PHI,1/(PHI*PHI),1-1/(PHI*PHI)];
-function snapX(bx,bw){ return bx+bw*pick(DIVS); }
-function snapY(by,bh){ return by+bh*pick(DIVS); }
 
 /* ============================================================
    参数定义
@@ -154,10 +154,10 @@ function jline(x1,y1,x2,y2){
   if(j<0.3){ T.beginPath(); T.moveTo(x1,y1); T.lineTo(x2,y2); T.stroke(); return; }
   const len=Math.hypot(x2-x1,y2-y1);
   const n=Math.max(2,Math.round(len/40));
-  T.beginPath(); T.moveTo(x1+rnd(-j,j)*.3,y1+rnd(-j,j)*.3);
+  T.beginPath(); T.moveTo(x1+jrnd(-j,j)*.3,y1+jrnd(-j,j)*.3);
   for(let i=1;i<=n;i++){
     const t=i/n;
-    T.lineTo(x1+(x2-x1)*t+rnd(-j,j)*.3, y1+(y2-y1)*t+rnd(-j,j)*.3);
+    T.lineTo(x1+(x2-x1)*t+jrnd(-j,j)*.3, y1+(y2-y1)*t+jrnd(-j,j)*.3);
   }
   T.stroke();
 }
@@ -168,7 +168,7 @@ function jcircle(x,y,r){
   else{
     const n=Math.max(16,Math.round(r/3));
     for(let i=0;i<=n;i++){
-      const a=i/n*TAU, rr=r+rnd(-j,j)*.25;
+      const a=i/n*TAU, rr=r+jrnd(-j,j)*.25;
       const px=x+Math.cos(a)*rr, py=y+Math.sin(a)*rr;
       i?T.lineTo(px,py):T.moveTo(px,py);
     }
@@ -181,7 +181,7 @@ function jarc(x,y,r,a1,a2){
   const span=Math.abs(a2-a1);
   const n=Math.max(8,Math.round(span*r/30));
   for(let i=0;i<=n;i++){
-    const a=a1+(a2-a1)*i/n, rr=r+rnd(-j,j)*.25;
+    const a=a1+(a2-a1)*i/n, rr=r+jrnd(-j,j)*.25;
     const px=x+Math.cos(a)*rr, py=y+Math.sin(a)*rr;
     i?T.lineTo(px,py):T.moveTo(px,py);
   }
@@ -240,318 +240,344 @@ function regularRing(cx,cy,r,m,a0){
   }
   return pts;
 }
+function polygon(cx,cy,r,m,a0){
+  const p=regularRing(cx,cy,r,m,a0);
+  for(let j=0;j<m;j++) jline(p[j][0],p[j][1],p[(j+1)%m][0],p[(j+1)%m][1]);
+}
+function diamond(x,y,r){
+  jline(x,y-r,x+r,y); jline(x+r,y,x,y+r); jline(x,y+r,x-r,y); jline(x-r,y,x,y-r);
+}
+
+/* 约定：
+   1. 每个生成器返回 true 表示画面关于竖直中轴左右对称（供“镜像”改用上下镜像）。
+   2. 所有随机决定都先取数、再判断开关（箭头/标注/辅助线），开关与笔触参数不改变构图。
+   3. 成对出现的图形共用同一份随机结果，不各自掷骰。 */
 
 /* ============================================================
    生成器 1：网格构图（规则面板研究稿）
-   每个面板内部：统一的构造体系，面板间保持同族
+   版面关于竖直中轴对称：左半边的每一格决定一次，右半边取其镜像；
+   每格内部的构造也左右对称
 ============================================================ */
 function genGrid(bx,by,bw,bh){
   const n=state.gridSize;
   const cw=bw/n, ch=bh/n;
-  const comp=state.complexity, dens=state.density/12;
-  // 统一性：对称开启时整幅用同一种构造（像研究稿）；否则每格独立但同族
-  const uniform=state.symmetry>=1||chance(.5);
+  const comp=state.complexity, dens=state.density/12, curv=state.curvature;
+  const coin=chance(.5);
+  const uniform=state.symmetry>=1||coin;      // 整幅同一种构造（像研究稿），或每格独立但同族
   const motifPool=["star","nest","arcs","vesica","star","arcs","vesica","nest","diag"];   // diag 概率压低
-  const globalMotif=pick(motifPool);
-  const globalM=rndi(5,6+comp*2);
-  let gk=rndi(2,Math.floor((globalM-1)/2));
-  while(gcd(globalM,gk)!==1&&gk>2) gk--;
+  function makeSpec(){
+    const m=rndi(5,6+comp*2);
+    let k=rndi(2,Math.floor((m-1)/2));
+    while(gcd(m,k)!==1&&k>2) k--;
+    const still=chance(.5), turn=rnd(Math.PI/12,Math.PI/6);
+    return {
+      on:chance(0.35+dens*0.55), lab:chance(.7), f:pickRatio(), motif:pick(motifPool), m, k,
+      ring:chance(.5),
+      nestRatio:pick([1/PHI,0.7,2/3]), nestStep:still?0:turn,
+      nestRound:Array.from({length:14},()=>chance(curv*0.8)),
+      soft:chance(curv*0.9),
+      rTop:pickRatio(), rBot:pickRatio(), topOn:chance(.3+dens*.55), botOn:chance(.3+dens*.55),
+      asArc:chance(curv*0.85), four:chance(.5), arrow:chance(.6), second:chance(.5),
+    };
+  }
+  const one=makeSpec();
+  const half=Math.ceil(n/2);
+  const specs=[];
+  for(let gy=0;gy<n;gy++){ specs.push([]); for(let gx=0;gx<half;gx++) specs[gy].push(makeSpec()); }
 
   for(let gy=0;gy<n;gy++)for(let gx=0;gx<n;gx++){
-    if(!uniform&&!chance(0.35+dens*0.55)) continue;
+    const mi=Math.min(gx,n-1-gx);
+    const sp=uniform?one:specs[gy][mi];
+    const flip=gx>n-1-gx?-1:1;                // 右半边：把带方向的元素左右翻转
+    if(!uniform&&!sp.on) continue;
     const x=bx+gx*cw, y=by+gy*ch;
     const s=Math.min(cw,ch)*0.84;
     const cx=x+cw/2, cy=y+ch/2, hs=s/2;
     const L=cx-hs,Tp=cy-hs,Rr=cx+hs,B=cy+hs;
-    // 面板边框
-    faint(0.9,()=>T.strokeRect(L,Tp,s,s));
-    // 面板编号标注（字母标注开关控制）
-    if(chance(.7)) faint(.55,()=>label(L,Tp,LETTERS[(gy*n+gx)%26]+(gy*n+gx+1),6));
-    // 淡构造线：中线 + 比例线
+    faint(0.9,()=>T.strokeRect(L,Tp,s,s));    // 面板边框
+    if(sp.lab) faint(.55,()=>label(L,Tp,LETTERS[(gy*n+gx)%LETTERS.length]+(gy*n+gx+1),6));
+    // 淡构造线：中线 + 一对对称的比例线
     if(state.construction) faint(0.3,()=>{
       jline(cx,Tp,cx,B); jline(L,cy,Rr,cy);
-      const f=pickRatio();
-      jline(L+s*f,Tp,L+s*f,B);
+      if(sp.f<1&&sp.f!==.5){ jline(L+s*sp.f,Tp,L+s*sp.f,B); jline(Rr-s*sp.f,Tp,Rr-s*sp.f,B); }
     });
-    const motif=uniform?globalMotif:pick(motifPool);
-    // 曲率插值：曲率低 → 直线元素占比高；曲率高 → 弧/圆元素占比高
-    const curv=state.curvature;
-    if(motif==="diag"&&chance(curv*0.9)){
-      // 高曲率：对角线降级为辅助线，改为多角弧
-      faint(.35,()=>{jline(L,Tp,Rr,B); jline(L,B,Rr,Tp);});
-      const corners=[[L,Tp],[Rr,Tp],[L,B],[Rr,B]];
-      corners.forEach(([px,py],i)=>{
-        const r=s*RATIOS[(i+1)%RATIOS.length];
-        const a0=Math.atan2(cy-py,cx-px);
-        jarc(px,py,r,a0-Math.PI/3,a0+Math.PI/3);
+    // 四角弧：上面一对、下面一对各用同一个半径；弧恰好是从一条边到另一条边的四分之一圆
+    const cornerArcs=(rT,rB,top,bot,asArc)=>{
+      [[L,Tp,rT,top],[Rr,Tp,rT,top],[L,B,rB,bot],[Rr,B,rB,bot]].forEach(([px,py,rr,show])=>{
+        if(!show) return;
+        const r=s*rr, a0=Math.atan2(cy-py,cx-px);
+        if(asArc) jarc(px,py,r,a0-Math.PI/4,a0+Math.PI/4);
+        else jline(px+Math.cos(a0-Math.PI/4)*r,py+Math.sin(a0-Math.PI/4)*r, px+Math.cos(a0+Math.PI/4)*r,py+Math.sin(a0+Math.PI/4)*r);
       });
+    };
+    const motif=sp.motif;
+    if(motif==="diag"&&sp.soft){
+      // 高曲率：对角线降级为辅助线，四角改为弧
+      faint(.35,()=>{jline(L,Tp,Rr,B); jline(L,B,Rr,Tp);});
+      cornerArcs(sp.rTop,sp.rBot,true,true,true);
     }else if(motif==="star"){
-      const m=uniform?globalM:rndi(5,6+comp*2);
-      let k=rndi(2,Math.floor((m-1)/2));
-      while(gcd(m,k)!==1&&k>2) k--;
-      starPolygon(cx,cy,hs*0.92,m,k,-Math.PI/2);
-      if(state.construction&&chance(.5))
-        faint(.35,()=>jcircle(cx,cy,hs*0.92));
+      starPolygon(cx,cy,hs*0.92,sp.m,sp.k,-Math.PI/2);
+      if(state.construction&&sp.ring) faint(.35,()=>jcircle(cx,cy,hs*0.92));
     }else if(motif==="nest"){
       // 螺旋嵌套方：每层按固定比例缩小、固定角度旋转
-      const q=2+comp;
-      const ratio=pick([1/PHI,0.7,2/3]);
-      const angStep=chance(.5)?0:rnd(Math.PI/12,Math.PI/6);
+      const q=Math.min(14,2+comp);
       let cs=s*0.92, ca=0;
       for(let i=0;i<q;i++){
-        if(chance(curv*0.8)){
-          // 高曲率：嵌套圆
-          jcircle(cx,cy,cs/2);
-        }else{
-          T.save(); T.translate(cx,cy); T.rotate(ca);
-          T.strokeRect(-cs/2,-cs/2,cs,cs);
-          T.restore();
+        if(sp.nestRound[i]) jcircle(cx,cy,cs/2);
+        else{
+          // 正中一列没有镜像格，旋转的方形正反各画一次，保持自身对称
+          (mi===n-1-gx&&ca?[1,-1]:[flip]).forEach(sg=>{
+            T.save(); T.translate(cx,cy); T.rotate(ca*sg);
+            T.strokeRect(-cs/2,-cs/2,cs,cs);
+            T.restore();
+          });
         }
-        if(state.construction) faint(.3,()=>jline(cx,cy,cx+Math.cos(ca)*cs/2,cy+Math.sin(ca)*cs/2));
-        cs*=ratio; ca+=angStep;
+        if(state.construction){ const r=cs/2, a=ca; faint(.3,()=>{ jline(cx,cy,cx+Math.cos(a)*r*flip,cy+Math.sin(a)*r); if(mi===n-1-gx&&a) jline(cx,cy,cx-Math.cos(a)*r*flip,cy+Math.sin(a)*r); }); }
+        cs*=sp.nestRatio; ca+=sp.nestStep;
       }
     }else if(motif==="arcs"){
-      // 四角谐波弧 + 对角线：弧半径全部来自比例数列
-      // 曲率低时，弧线替换为弦线（弧↔弦过渡）
-      const corners=[[L,Tp],[Rr,Tp],[L,B],[Rr,B]];
-      jline(L,B,Rr,Tp);
-      corners.forEach(([px,py],i)=>{
-        if(!chance(.3+dens*.55)) return;
-        const r=s*RATIOS[(i+rndi(0,2))%RATIOS.length];
-        const a0=Math.atan2(cy-py,cx-px);
-        if(chance(curv*0.85)){
-          jarc(px,py,r,a0-Math.PI/4,a0+Math.PI/4);
-        }else{
-          // 弦：连接弧的两个端点
-          const p1=[px+Math.cos(a0-Math.PI/4)*r, py+Math.sin(a0-Math.PI/4)*r];
-          const p2=[px+Math.cos(a0+Math.PI/4)*r, py+Math.sin(a0+Math.PI/4)*r];
-          jline(p1[0],p1[1],p2[0],p2[1]);
-        }
-      });
-      if(chance(.5)) jline(L,Tp,Rr,B);
+      // 两条对角线 + 四角谐波弧（曲率低时弧换成弦）
+      const centre=mi===n-1-gx;
+      const main=()=>flip>0?jline(L,B,Rr,Tp):jline(Rr,B,L,Tp), other=()=>flip>0?jline(L,Tp,Rr,B):jline(Rr,Tp,L,B);
+      main();
+      if(sp.second||centre) other(); else faint(.35,other);
+      cornerArcs(sp.rTop,sp.rBot,sp.topOn||!sp.botOn,sp.botOn,sp.asArc);
     }else if(motif==="vesica"){
       // 标准维西卡：两圆心距 = 半径
       const r=s/2;
       jcircle(cx-r/2,cy,r);
       jcircle(cx+r/2,cy,r);
-      if(chance(.5)){
+      if(sp.four){
         jcircle(cx,cy-r/2,r);
         jcircle(cx,cy+r/2,r);
       }
       if(state.construction) faint(.3,()=>{jline(cx-r/2,cy,cx+r/2,cy); pointDot(cx-r/2,cy); pointDot(cx+r/2,cy);});
     }else{
-      // 对角线族 + 单一比例弧（箭头开关控制端部箭头）
+      // 对角线族 + 底角一对等半径的弧（箭头开关控制端部箭头）
       jline(L,Tp,Rr,B); jline(L,B,Rr,Tp);
-      if(state.arrows&&chance(.6)){
+      if(state.arrows&&sp.arrow){
         arrowHead(Rr,B,Math.PI/4,8+state.lineWidth*2);
         arrowHead(L,B,Math.PI*0.75,8+state.lineWidth*2);
       }
-      const r=s*pickRatio();
-      jarc(L,B,r,-Math.PI/2,0);
-      if(chance(.5)) jarc(Rr,Tp,r,Math.PI/2,Math.PI);
+      cornerArcs(sp.rBot,sp.rBot,sp.second,true,true);
     }
   }
+  return true;
 }
 
 /* ============================================================
    生成器 2：黄金圆阵
-   所有圆心吸附 φ 分割点；所有半径来自和谐数列；
-   每个圆自动生成关于中轴的镜像配对 → 天然平衡
+   在居中的正方形里按 φ 反复分割得到格点（0.236 / 0.382 / 0.5 / 0.618 / 0.764），
+   圆心只落在格点上，半径只取边长 × φ⁻ᵏ，且圆必须完整落在正方形内。
+   格点间距本身是 φ 的幂，所以这些圆会自然地与格线、边框和彼此相切。
+   每个圆都带一个关于竖直中轴的镜像，二者共用同一份参数
 ============================================================ */
 function genGolden(bx,by,bw,bh){
-  const cx=bx+bw/2, cy=by+bh/2;
-  const comp=state.complexity, dens=state.density/12;
-  const base=Math.min(bw,bh)/2;
-  // 淡 φ 网格（固定位置，永远规整；辅助虚线开关控制）
-  if(state.construction) faint(0.4,()=>{
-    [1/(PHI*PHI),1-1/PHI,1/PHI,1-1/(PHI*PHI)].forEach(f=>{
-      jline(bx+bw*f,by,bx+bw*f,by+bh);
-      jline(bx,by+bh*f,bx+bw,by+bh*f);
+  const comp=state.complexity, dens=state.density/12, curv=state.curvature;
+  const S=Math.min(bw,bh), ox=bx+(bw-S)/2, oy=by+(bh-S)/2;
+  const cx=ox+S/2, cy=oy+S/2;
+  const LAT=[G3,G2,.5,G1,1-G3];
+  if(state.construction){
+    faint(.4,()=>{
+      T.strokeRect(ox,oy,S,S);
+      [G2,G1].forEach(f=>{ jline(ox+S*f,oy,ox+S*f,oy+S); jline(ox,oy+S*f,ox+S,oy+S*f); });
     });
-    jline(bx,by+bh,bx+bw,by);   // 对角参考线
-    if(state.arrows) arrowHead(bx+bw,by,Math.atan2(-bh,bw),10+state.lineWidth*2);
-  });
-  // 中央维西卡组（复杂度越高，嵌套层数越多，逐层 φ 缩放）
+    faint(.22,()=>{
+      [G3,1-G3].forEach(f=>{ jline(ox+S*f,oy,ox+S*f,oy+S); jline(ox,oy+S*f,ox+S,oy+S*f); });
+      jline(ox,oy,ox+S,oy+S); jline(ox,oy+S,ox+S,oy);      // 两条对角线
+      jcircle(cx,cy,S/2);                                   // 内切圆
+      dashLine(cx,oy,cx,oy+S); dashLine(ox,cy,ox+S,cy);     // 中轴
+    });
+  }
+  // 中央维西卡组：半径 = 半边长 / φ，逐层再按 1/φ 收缩
   const vSets=1+Math.floor(comp/4);
   for(let vs=0;vs<vSets;vs++){
-    const vr=base*pick([1/2,1/PHI,2/3])*Math.pow(1/PHI,vs);
+    const four=chance(.5);
+    const vr=S/2/PHI*Math.pow(1/PHI,vs);
     jcircle(cx-vr/2,cy,vr);
     jcircle(cx+vr/2,cy,vr);
-    if(chance(.5)){ jcircle(cx,cy-vr/2,vr); jcircle(cx,cy+vr/2,vr); }
+    if(four){ jcircle(cx,cy-vr/2,vr); jcircle(cx,cy+vr/2,vr); }
     if(vs===0&&state.construction) faint(.4,()=>{
       pointDot(cx-vr/2,cy); pointDot(cx+vr/2,cy);
       jline(cx-vr/2,cy,cx+vr/2,cy);
     });
   }
-  // 吸附圆 + 镜像配对（曲率低时部分圆转为内接多边形；上限防过密）
-  const nCirc=Math.min(20,Math.round(state.circleCount*(0.4+dens*0.6)));
-  const curv=state.curvature;
-  // 大比例圆淡出为次级层，避免密集线段交织
-  for(let i=0;i<nCirc;i++){
-    const px=snapX(bx,bw), py=snapY(by,bh);
-    const ratio=pickRatio();
-    const r=base*ratio;
-    const isBig=ratio>=0.9;                   // 满比例圆降为辅助层
-    const wrap=fn=>isBig?faint(.45,fn):fn();
-    const asPoly=chance((1-curv)*0.5);        // 曲率越低，多边形越多
-    const draw1=(qx,qy)=>{
-      wrap(()=>{
-        if(asPoly){
-          const m=pick([3,4,6,8]);
-          const rp=regularRing(qx,qy,r,m,-Math.PI/2);
-          for(let j=0;j<m;j++){
-            const p1=rp[j], p2=rp[(j+1)%m];
-            jline(p1[0],p1[1],p2[0],p2[1]);
-          }
-        }else{
-          jcircle(qx,qy,r);
-        }
-      });
-    };
-    draw1(px,py);
-    draw1(2*cx-px,py);                        // 左右镜像配对
-    if(state.symmetry>=1){
-      draw1(px,2*cy-py);                      // 四象限
-      draw1(2*cx-px,2*cy-py);
-    }
-    if(state.construction&&chance(.4)) faint(.5,()=>{pointDot(px,py); label(px,py,randLabel());});
-    // 到中心的构造连线
-    if(state.construction&&chance(.3)) faint(.25,()=>dashLine(cx,cy,px,py));
+  // 候选圆：左半边（含中轴）的格点 × φ 半径数列，只保留完整落在正方形内的
+  const RAD=[G2,G3,G3/PHI,G3/PHI/PHI,G3/PHI/PHI/PHI];
+  const kMax=Math.min(RAD.length,2+Math.round(comp/3));
+  const cand=[];
+  for(let i=0;i<=2;i++)for(let j=0;j<LAT.length;j++)for(let k=0;k<kMax;k++){
+    const fx=LAT[i], fy=LAT[j], r=RAD[k];
+    if(r>Math.min(fx,1-fx,fy,1-fy)+1e-9) continue;
+    cand.push({fx,fy,r,big:k===0});
   }
-  // 顶边比例刻度（吸附到画布内侧，防止越界）
+  for(let i=cand.length-1;i>0;i--){ const j=Math.floor(R()*(i+1)); const t=cand[i]; cand[i]=cand[j]; cand[j]=t; }
+  const nCirc=Math.min(cand.length,20,Math.round(state.circleCount*(0.4+dens*0.6)));
+  cand.forEach((c,idx)=>{
+    // 每个候选固定取 5 个随机数，保证圆数量、曲率、开关变化时其余圆不变
+    const asPoly=R()<(1-curv)*0.5, m=pick([3,4,6,8]), mark=chance(.4), lb=randLabel(), spoke=chance(.3);
+    if(idx>=nCirc) return;
+    const px=ox+S*c.fx, py=oy+S*c.fy, r=S*c.r;
+    const twin=c.fx!==.5;
+    const draw1=qx=>{
+      const go=()=>{ if(asPoly) polygon(qx,py,r,m,-Math.PI/2); else jcircle(qx,py,r); };
+      if(c.big) faint(.55,go); else go();      // 最大一档降为次级层，避免线条挤在一起
+    };
+    draw1(px); if(twin) draw1(2*cx-px);
+    if(state.construction&&mark) faint(.5,()=>{
+      pointDot(px,py); if(twin) pointDot(2*cx-px,py);
+      label(px,py,lb);
+    });
+    if(state.construction&&spoke) faint(.25,()=>{ dashLine(cx,cy,px,py); if(twin) dashLine(cx,cy,2*cx-px,py); });
+  });
+  // 顶边比例刻度
   if(state.labels&&!suppressLabels){
     T.save(); T.font=`${Math.round(Math.min(W,H)*0.014)}px Menlo,monospace`;
-    const ty=by+Math.round(Math.min(W,H)*0.022);
-    [["1/Φ²",1/(PHI*PHI)],["1/Φ",1/PHI],["1/2",0.5],["1−1/Φ",1-1/PHI]].forEach(([t,f])=>{
-      T.fillText(t,bx+bw*f-12,ty);
-      faint(.4,()=>jline(bx+bw*f,by,bx+bw*f,by+6));
+    const ty=oy+Math.round(Math.min(W,H)*0.022);
+    [["1/φ³",G3],["1/φ²",G2],["1/2",.5],["1/φ",G1]].forEach(([t,f])=>{
+      T.fillText(t,ox+S*f+6,ty);
+      faint(.4,()=>jline(ox+S*f,oy,ox+S*f,oy+6));
     });
     T.restore();
   }
+  return true;
 }
 
 /* ============================================================
-   生成器 3：相切圆链
-   半径按等比数列收缩，圆心沿固定步角螺旋推进，
-   每圆与前一圆严格外切 → 数学上严格自洽的螺旋
+   生成器 3：相切圆链（两种严格结构）
+   · 中轴堆叠：单圆与镜像圆对交替，相邻两层按勾股关系求出间距，保证真正相切；
+     整组先算出总高再缩放居中，外接大圆恰好切于首末两圆
+   · 对数螺旋：圆心落在对数螺线上，半径与到中心的距离成正比。
+     每个圆与前后两圆外切，并与里外相邻两圈、同一条射线上的圆相切
 ============================================================ */
 function genTangent(bx,by,bw,bh){
   const cx=bx+bw/2, cy=by+bh/2;
-  const comp=state.complexity, dens=state.density/12;
+  const dens=state.density/12, curv=state.curvature;
   const n=Math.round(state.circleCount*(0.5+dens*0.7));
-  const owlLike=chance(.5);   // 两种严格结构：螺旋链 / 中轴堆叠
+  const owlLike=chance(.5);
 
   if(owlLike){
-    /* —— 中轴堆叠（Otto 风格）：沿竖直中轴逐层相切，奇数层为镜像圆对 —— */
-    let r0=bh*pick([0.11,0.13,0.09]);
-    const rho=pick([0.72,0.78,0.84]);         // 收缩比
-    let y=by+bh*0.07+r0;
-    let prevR=0;
+    const rho=pick([0.72,0.78,0.84]);         // 层间收缩比
     const levels=Math.max(5,Math.round(n*0.8));
-    if(state.construction) faint(.45,()=>{
-      dashLine(cx,by+bh*0.03,cx,by+bh*0.97);
-      if(state.arrows) arrowHead(cx,by+bh*0.97,Math.PI/2,10+state.lineWidth*2);
-    });
+    const rs=[], ys=[], round=[], lbs=[];
+    let y=0;
     for(let i=0;i<levels;i++){
-      const r=r0*Math.pow(rho,i);
-      if(i>0) y+=prevR+r;
-      if(y+r>by+bh*0.97) break;
-      const pair=i%2===1;
-      const curv=state.curvature;
-      const drawBubble=(qx,qy,qr)=>{
-        if(chance(0.2+curv*0.8)){ jcircle(qx,qy,qr); }
-        else{
-          // 低曲率：菱形（内接正方）
-          jline(qx,qy-qr,qx+qr,qy); jline(qx+qr,qy,qx,qy+qr);
-          jline(qx,qy+qr,qx-qr,qy); jline(qx-qr,qy,qx,qy-qr);
-        }
-      };
-      if(pair){
-        drawBubble(cx-r,y,r); drawBubble(cx+r,y,r);
+      const r=Math.pow(rho,i);
+      if(i>0){
+        // 相邻两层必有一层是圆对：圆对的圆心偏离中轴一个自身半径，
+        // 所以竖直间距 = √((R+r)² − 偏移²)，两圆才恰好外切
+        const off=i%2===1?r:rs[i-1];
+        y+=Math.sqrt((rs[i-1]+r)*(rs[i-1]+r)-off*off);
+      }
+      rs.push(r); ys.push(y);
+      round.push(chance(0.2+curv*0.8)); lbs.push(randLabel());
+    }
+    const total=ys[levels-1]+rs[levels-1]+rs[0];          // 首圆顶到末圆底
+    const widest=Math.max(rs[0],levels>1?2*rs[1]:0);
+    // 外接大圆半径 = 总高的一半；它与最宽一层取大者决定缩放
+    const u=Math.min(bh*0.94/total, bw*0.94/Math.max(2*widest,total));
+    const top=cy-total*u/2;
+    const yAt=i=>top+(rs[0]+ys[i])*u;
+    if(state.construction) faint(.45,()=>{
+      dashLine(cx,by+bh*0.02,cx,by+bh*0.98);
+      if(state.arrows) arrowHead(cx,by+bh*0.98,Math.PI/2,10+state.lineWidth*2);
+    });
+    const bubble=(qx,qy,qr,isRound)=>{ if(isRound) jcircle(qx,qy,qr); else diamond(qx,qy,qr); };
+    for(let i=0;i<levels;i++){
+      const r=rs[i]*u, yy=yAt(i);
+      if(r<1.2) break;
+      if(i%2===1){
+        bubble(cx-r,yy,r,round[i]); bubble(cx+r,yy,r,round[i]);
         if(state.construction) faint(.6,()=>{
-          jline(cx-r,y,cx+r,y); pointDot(cx,y); pointDot(cx-r,y); pointDot(cx+r,y);
-          dashLine(cx,y-r,cx,y+r);
+          jline(cx-r,yy,cx+r,yy); pointDot(cx,yy); pointDot(cx-r,yy); pointDot(cx+r,yy);
+          // 与上一层单圆的连心线：经过切点
+          const py=yAt(i-1);
+          jline(cx,py,cx-r,yy); jline(cx,py,cx+r,yy);
+          if(i+1<levels&&rs[i+1]*u>=1.2){ const ny=yAt(i+1); jline(cx,ny,cx-r,yy); jline(cx,ny,cx+r,yy); }
         });
       }else{
-        drawBubble(cx,y,r);
-        if(state.construction) faint(.6,()=>{pointDot(cx,y); label(cx,y,randLabel());});
+        bubble(cx,yy,r,round[i]);
+        if(state.construction) faint(.6,()=>{pointDot(cx,yy); label(cx,yy,lbs[i]);});
       }
-      prevR=r;
     }
-    // 贯穿对角构造线（过各层圆心）
-    if(state.construction) faint(.3,()=>{
-      jline(bx,by+bh,cx,by+r0);
-      jline(bx+bw,by+bh,cx,by+r0);
+    // 外接大圆：直径 = 堆叠总高，恰好切于首圆顶与末圆底
+    if(state.construction) faint(.35,()=>{
+      const bigR=total*u/2;
+      jcircle(cx,cy,bigR);
+      dashLine(cx-bigR,cy-bigR,cx+bigR,cy-bigR);
+      dashLine(cx-bigR,cy+bigR,cx+bigR,cy+bigR);
     });
-    // 外接构造：过首末圆的外切大圆 + 包络线，让堆叠有归宿感
-    if(state.construction&&chance(.7)) faint(.35,()=>{
-      const topY=by+bh*0.07, botY=y+prevR;
-      const midY=(topY+botY)/2, bigR=(botY-topY)/2+r0*0.4;
-      jcircle(cx,midY,bigR);                        // 包络大圆
-      // 左右包络切线
-      dashLine(cx-bigR,topY,cx-bigR,botY);
-      dashLine(cx+bigR,topY,cx+bigR,botY);
-    });
-  }else{
-    /* —— 螺旋切圆链：固定步角 + 等比收缩 + 严格外切 —— */
-    let r=Math.min(bw,bh)*pick([0.13,0.16,0.1]);
-    let px=cx, py=cy;
-    const dAng=TAU/pick([5,6,8]);             // 规则步角
-    const rho=pick([0.9,0.93,0.95]);          // 等比收缩（缓慢 → 链条更长）
-    let ang=rnd(0,TAU);
-    let prevX=px, prevY=py;
-    jcircle(px,py,r);
-    if(state.construction) faint(.7,()=>{pointDot(px,py); label(px,py,"c₀");});
-    for(let i=1;i<n;i++){
-      const nr=r*Math.pow(rho,i);
-      ang+=dAng;
-      const nx=px+Math.cos(ang)*(r+nr);
-      const ny=py+Math.sin(ang)*(r+nr);
-      if(nx-nr<bx||nx+nr>bx+bw||ny-nr<by||ny+nr>by+bh) break;
-      // 曲率插值：低曲率时圆转为菱形
-      if(chance(0.25+state.curvature*0.75)){ jcircle(nx,ny,nr); }
-      else{
-        jline(nx,ny-nr,nx+nr,ny); jline(nx+nr,ny,nx,ny+nr);
-        jline(nx,ny+nr,nx-nr,ny); jline(nx-nr,ny,nx,ny-nr);
-      }
-      if(state.construction) faint(.55,()=>{
-        jline(px,py,nx,ny);                                   // 圆心连线
-        const ta=Math.atan2(ny-py,nx-px);
-        pointDot(px+Math.cos(ta)*r, py+Math.sin(ta)*r);       // 切点
-        if(state.arrows) arrowHead(nx,ny,ta,8+state.lineWidth*2); // 链条方向
-      });
-      px=nx; py=ny; r=nr;
-    }
-    // 中心放射参考线
-    if(state.construction) faint(.45,()=>{
-      for(let k=0;k<4;k++){
-        const a=k/4*TAU+Math.PI/4;
-        dashLine(cx,cy,cx+Math.cos(a)*Math.min(bw,bh)*0.48,cy+Math.sin(a)*Math.min(bw,bh)*0.48);
-      }
-    });
+    return true;
   }
+
+  /* —— 对数螺旋切圆链 —— */
+  const spokes=pick([5,6,8,10,12]);           // 每圈圆数
+  const dir=pick([1,-1]);
+  const alpha=TAU/spokes;
+  const cOf=k=>Math.sqrt(1+k*k-2*k*Math.cos(alpha))/(1+k);   // 半径 / 圆心距中心的距离
+  // 求每步收缩比 k：让第 i 个圆与一整圈之后的第 i+spokes 个圆（同一条射线上）也外切
+  let lo=0.3, hi=0.9999;
+  for(let it=0;it<60;it++){
+    const mid=(lo+hi)/2, c=cOf(mid);
+    if(Math.pow(mid,spokes)-(1-c)/(1+c)>0) hi=mid; else lo=mid;
+  }
+  const k=(lo+hi)/2, c=cOf(k);
+  const d0=Math.min(bw,bh)*0.48/(1+c);
+  const count=Math.max(spokes+2,Math.round(n*2.2));
+  const useDiamond=curv<0.25;
+  const pts=[];
+  for(let i=0;i<count;i++){
+    const d=d0*Math.pow(k,i), r=d*c, a=-Math.PI/2+dir*i*alpha;
+    if(r<1.2) break;
+    pts.push({x:cx+Math.cos(a)*d, y:cy+Math.sin(a)*d, r, a});
+  }
+  if(state.construction) faint(.3,()=>{
+    for(let s=0;s<spokes;s++){
+      const a=-Math.PI/2+s*alpha;
+      dashLine(cx,cy,cx+Math.cos(a)*d0*(1+c),cy+Math.sin(a)*d0*(1+c));
+    }
+    jcircle(cx,cy,d0*(1+c));
+  });
+  pts.forEach((p,i)=>{
+    if(useDiamond){
+      // 低曲率：内接正方形，一条对角线沿射线方向
+      T.save(); T.translate(p.x,p.y); T.rotate(p.a); diamond(0,0,p.r); T.restore();
+    }else jcircle(p.x,p.y,p.r);
+    if(i>0&&state.construction) faint(.55,()=>{
+      const q=pts[i-1];
+      jline(q.x,q.y,p.x,p.y);                                 // 圆心连线
+      const ta=Math.atan2(p.y-q.y,p.x-q.x);
+      pointDot(q.x+Math.cos(ta)*q.r, q.y+Math.sin(ta)*q.r);   // 切点
+    });
+  });
+  if(state.construction&&pts.length){
+    faint(.7,()=>{ pointDot(cx,cy); pointDot(pts[0].x,pts[0].y); label(pts[0].x,pts[0].y,"c₀"); });
+    if(state.arrows&&pts.length>2){
+      const p=pts[pts.length-1], q=pts[pts.length-2];
+      faint(.55,()=>arrowHead(p.x,p.y,Math.atan2(p.y-q.y,p.x-q.x),8+state.lineWidth*2));
+    }
+  }
+  return false;
 }
 
 /* ============================================================
    生成器 4：场线
-   极点永远对称布置（偶极/四极），力线从规则角度出射，
-   等势环按等比数列分布 → 物理与几何双重秩序
+   极点对称布置（偶极 / 四极）。每个极点的出射角是 4 的倍数条并均布，
+   左右、上下、对角的镜像角都在集合内；从正极顺着场积分、从负极逆着场积分，
+   离开画面的线在两侧成对出现 → 力线整体严格对称
 ============================================================ */
 function genField(bx,by,bw,bh){
   const cx=bx+bw/2, cy=by+bh/2;
   const comp=state.complexity, dens=state.density/12;
-  const d=Math.min(bw,bh)*pick([0.2,1/PHI*0.35,0.28]);
+  const S=Math.min(bw,bh);
+  const d=S*pick([G3,G2/2,0.25]);
+  const round=chance(.5), quadCoin=chance(.4), same=chance(.5);
   // 构图骨架：外接圆或方形约束（把力线收进一个几何秩序里）
   if(state.construction) faint(.3,()=>{
-    if(chance(.5)){
-      jcircle(cx,cy,Math.min(bw,bh)*0.48);
-    }else{
-      const s=Math.min(bw,bh)*0.94;
-      T.strokeRect(cx-s/2,cy-s/2,s,s);
-    }
+    if(round) jcircle(cx,cy,S*0.48);
+    else{ const s=S*0.94; T.strokeRect(cx-s/2,cy-s/2,s,s); }
   });
-  // 极点布置：偶极（异性/同性）或规则四极
-  const quad=comp>=4&&chance(.4);
+  const quad=comp>=4&&quadCoin;
   let poles;
   if(quad){
     poles=[
@@ -559,7 +585,6 @@ function genField(bx,by,bw,bh){
       {x:cx-d,y:cy+d,q:-1},{x:cx+d,y:cy+d,q:1},
     ];
   }else{
-    const same=chance(.5);
     poles=[{x:cx-d,y:cy,q:1},{x:cx+d,y:cy,q:same?1:-1}];
   }
   function fieldAt(x,y){
@@ -571,48 +596,59 @@ function genField(bx,by,bw,bh){
     }
     return[ex,ey];
   }
-  // 等势环：等比数列半径（圆数量 + 疏密共同驱动；辅助虚线开关控制）
+  // 等势环：半径按 φ 等比展开（圆数量 + 疏密共同驱动）
   const rings=Math.round(state.circleCount*0.4+dens*4);
   if(state.construction) faint(0.55,()=>{
     for(const p of poles){
-      let rr=d*0.22;
+      let rr=d*G3;
       for(let i=0;i<rings;i++){
         jcircle(p.x,p.y,rr);
-        rr*=1.5;
+        rr*=PHI;
         if(rr>Math.max(bw,bh)) break;
       }
     }
   });
-  // 力线：从正极周围规则角度出射（复杂度直接驱动线数）
-  const lines=Math.round(6+comp*3);
-  const step=Math.min(W,H)/230;
+  const lines=Math.max(8,4*Math.round((6+comp*3)/4));   // 4 的倍数
+  const offset=(!quad&&same)?0.5:0;                     // 同性偶极错开半步，避免正对鞍点
+  const step=Math.min(W,H)/260, capR=14;
+  // 力线一直画到画布之外才停：以画布外接圆为界，边距、整体旋转或对称副本下线条都能顶到画面边缘
+  const reach=Math.hypot(W,H)/2+step*2;
   const positives=poles.filter(p=>p.q>0);
   const negatives=poles.filter(p=>p.q<0);
-  for(const src of positives){
-    for(let i=0;i<lines;i++){
-      const a0=i/lines*TAU;                    // 严格均布
-      let x=src.x+Math.cos(a0)*14, y=src.y+Math.sin(a0)*14;
-      T.beginPath(); T.moveTo(x,y);
-      let midArrow=false, prevAng=a0;
-      const maxSteps=800;
-      for(let s=0;s<maxSteps;s++){
-        const[ex,ey]=fieldAt(x,y);
-        const m=Math.hypot(ex,ey);
-        if(m<1e-12) break;
-        const nx=x+ex/m*step, ny=y+ey/m*step;
-        T.lineTo(nx,ny);
-        prevAng=Math.atan2(ny-y,nx-x);
-        x=nx; y=ny;
-        if(!midArrow&&s===Math.round(maxSteps*0.3)&&state.arrows) midArrow={x,y,ang:prevAng};
-        let hit=false;
-        for(const np of negatives) if(Math.hypot(x-np.x,y-np.y)<14){hit=true;break;}
-        if(hit) break;
-        // 力线裁剪在构图区内，不向外发散
-        if(x<bx||x>bx+bw||y<by||y>by+bh) break;
-      }
-      T.stroke();
-      if(midArrow) arrowHead(midArrow.x,midArrow.y,midArrow.ang,9+state.lineWidth*3);
+  // 中点法积分一条力线；sign=+1 顺场（从正极出发），−1 逆场（从负极出发）
+  function trace(sx,sy,sign){
+    const pts=[[sx,sy]]; let x=sx,y=sy,end="max";
+    const targets=sign>0?negatives:positives;
+    for(let s=0;s<1600;s++){
+      let[ex,ey]=fieldAt(x,y), m=Math.hypot(ex,ey);
+      if(m<1e-12){end="stall";break;}
+      const hx=x+sign*ex/m*step/2, hy=y+sign*ey/m*step/2;
+      [ex,ey]=fieldAt(hx,hy); m=Math.hypot(ex,ey);
+      if(m<1e-12){end="stall";break;}
+      x+=sign*ex/m*step; y+=sign*ey/m*step; pts.push([x,y]);
+      if(targets.some(p=>Math.hypot(x-p.x,y-p.y)<capR)){end="pole";break;}
+      if(Math.hypot(x-W/2,y-H/2)>reach){end="out";break;}
     }
+    return{pts,end};
+  }
+  function drawLine(pts,sign){
+    T.beginPath(); T.moveTo(pts[0][0],pts[0][1]);
+    for(let i=1;i<pts.length;i++) T.lineTo(pts[i][0],pts[i][1]);
+    T.stroke();
+    if(state.arrows&&pts.length>14){
+      const i=Math.floor(pts.length/2), a=pts[i-1], b=pts[i];
+      arrowHead(b[0],b[1],Math.atan2((b[1]-a[1])*sign,(b[0]-a[0])*sign),9+state.lineWidth*3);
+    }
+  }
+  for(const src of positives) for(let i=0;i<lines;i++){
+    const a0=(i+offset)/lines*TAU;
+    drawLine(trace(src.x+Math.cos(a0)*capR,src.y+Math.sin(a0)*capR,1).pts,1);
+  }
+  // 负极：只补画“从画面外进来”的线；连到正极的线已经画过
+  for(const src of negatives) for(let i=0;i<lines;i++){
+    const a0=(i+offset)/lines*TAU;
+    const t=trace(src.x+Math.cos(a0)*capR,src.y+Math.sin(a0)*capR,-1);
+    if(t.end!=="pole") drawLine(t.pts,-1);
   }
   // 中轴构造线
   if(state.construction) faint(.5,()=>{
@@ -620,15 +656,16 @@ function genField(bx,by,bw,bh){
     else{ dashLine(cx-d,cy-d,cx+d,cy+d); dashLine(cx+d,cy-d,cx-d,cy+d); }
   });
   poles.forEach(p=>{ pointDot(p.x,p.y); label(p.x,p.y,p.q>0?"+":"−"); });
+  return true;
 }
 
 /* ============================================================
    生成器 5：投影几何
-   点集落在同心圆的规则角度上；投影器、射线、弦
-   全部按均匀角度/对称关系生成 → 工程图般的秩序
+   点集落在同心圆的规则角度上，点数恒为偶数，奇偶交错落在内外两环；
+   弦、标注点的取舍按“镜像对”一起决定，弓弧一律向外鼓 → 关于竖直中轴对称
 ============================================================ */
 function genProjection(bx,by,bw,bh){
-  const comp=state.complexity, dens=state.density/12;
+  const comp=state.complexity, dens=state.density/12, curv=state.curvature;
   const cx=bx+bw/2;
   const axisY=by+bh*pick([1/2,1/PHI,2/3]);
   // 主投影轴（箭头开关控制轴端箭头）
@@ -639,14 +676,15 @@ function genProjection(bx,by,bw,bh){
   }
   label(bx-24,axisY,"X",-6);
   label(bx+bw+24,axisY,"Y",6);
-  // 同心圆系：等比半径
+  // 同心圆系：整组共用一个公比
   const cy=by+bh*pick([0.35,1/PHI*0.7,0.42]);
+  const ratio=pick([1.4,1.5,PHI]);
   const nC=Math.round(2+state.circleCount*0.3+dens*2);
   let rr=Math.min(bw,bh)*0.12;
   const ringRadii=[];
-  const curv=state.curvature;
   for(let i=0;i<nC;i++){
-    if(chance(0.15+curv*0.85)){
+    const whole=chance(0.15+curv*0.85);
+    if(whole){
       jcircle(cx,cy,rr);                      // 曲率高：整圆
     }else{
       // 曲率低：环变成 4 段对称弦（直线感）
@@ -657,18 +695,19 @@ function genProjection(bx,by,bw,bh){
       }
     }
     ringRadii.push(rr);
-    rr*=pick([1.4,1.5,PHI*0.95]);
-    if(cx+rr>bx+bw*0.98) break;
+    rr*=ratio;
+    if(cx+rr>bx+bw*0.98||cy-rr<by) break;
   }
-  // 规则角度点集（落在最外两环上；复杂度驱动点数）
-  const m=Math.min(36,pick([6,8,10,12])+Math.round(comp*1.5));
-  const pts=[];
+  // 规则角度点集：点数取偶数，第 i 点与第 m−i 点互为镜像且落在同一环上
+  const m=Math.min(36,2*Math.round((pick([6,8,10,12])+comp*1.5)/2));
   const outerR=ringRadii[ringRadii.length-1]||Math.min(bw,bh)*0.3;
   const innerR=ringRadii[Math.max(0,ringRadii.length-2)]||outerR*0.6;
+  const pts=[], coinChord=[], coinDot=[], lbs=[];
   for(let i=0;i<m;i++){
     const a=i/m*TAU-Math.PI/2;
-    const r=i%2===0?outerR:innerR;    // 奇偶交错落环
-    pts.push({x:cx+Math.cos(a)*r, y:cy+Math.sin(a)*r, lb:randLabel(), a});
+    const r=i%2===0?outerR:innerR;
+    pts.push({x:cx+Math.cos(a)*r, y:cy+Math.sin(a)*r});
+    coinChord.push(R()); coinDot.push(R()); lbs.push(randLabel());
   }
   // 垂直投影器（虚线到轴）
   if(state.construction) faint(.55,()=>{
@@ -676,30 +715,33 @@ function genProjection(bx,by,bw,bh){
       if(p.y<axisY-4||p.y>axisY+4) dashLine(p.x,p.y,p.x,axisY);
     });
   });
-  // 规则弦：每个点连第 k 个点（星形弦系；曲率控制直弦↔弧弦）
-  const k=pick([2,3,Math.max(2,Math.floor(m/2)-1)]);
+  // 规则弦：每个点连第 k 个点。弦 i→i+k 的镜像是 (m−i−k)→(m−i)，两者共用一次取舍
+  const k=pick([2,3,Math.max(2,m/2-1)]);
+  const bow=curv>=0.6;                         // 曲率高：弦换成向外鼓的弓弧
   faint(0.85,()=>{
     for(let i=0;i<m;i++){
-      if(!chance(.25+dens*.6)) continue;
+      const twin=((m-i-k)%m+m)%m;
+      if(coinChord[Math.min(i,twin)]>=.25+dens*.6) continue;
       const p1=pts[i], p2=pts[(i+k)%m];
-      if(chance(0.3+curv*0.7)){
-        jline(p1.x,p1.y,p2.x,p2.y);                       // 高曲率：直弦
-      }else{
-        // 低曲率：弦替换为过两点的弓弧
-        const mx=(p1.x+p2.x)/2, my=(p1.y+p2.y)/2;
-        const dx=p2.x-p1.x, dy=p2.y-p1.y, L=Math.hypot(dx,dy);
-        if(L>4){
-          const nx=-dy/L, ny=dx/L, h=L*0.3;
-          const ccx=mx+nx*h, ccy=my+ny*h;
-          const cr=Math.hypot(L/2,h);
-          jarc(ccx,ccy,cr,Math.atan2(p1.y-ccy,p1.x-ccx),Math.atan2(p2.y-ccy,p2.x-ccx));
-        }
-      }
+      if(!bow){ jline(p1.x,p1.y,p2.x,p2.y); continue; }
+      const mx=(p1.x+p2.x)/2, my=(p1.y+p2.y)/2;
+      const dx=p2.x-p1.x, dy=p2.y-p1.y, L=Math.hypot(dx,dy);
+      if(L<=4) continue;
+      // 弧心放在弦朝向环心的一侧，弓弧就向外鼓
+      let nx=-dy/L, ny=dx/L;
+      if(nx*(cx-mx)+ny*(cy-my)<0){ nx=-nx; ny=-ny; }
+      const h=L*0.9, ccx=mx+nx*h, ccy=my+ny*h, cr=Math.hypot(L/2,h);
+      const a1=Math.atan2(p1.y-ccy,p1.x-ccx);
+      let sw=Math.atan2(p2.y-ccy,p2.x-ccx)-a1;
+      while(sw>Math.PI) sw-=TAU;
+      while(sw<-Math.PI) sw+=TAU;
+      jarc(ccx,ccy,cr,a1,a1+sw);
     }
   });
-  // 灭点射线：灭点在中轴上，对称布置
+  // 灭点射线：灭点在中轴上，连向偶数序号的点（它们左右成对）
   const vp={x:cx, y:by+bh*0.94};
-  if(state.construction||chance(.6)){
+  const vpCoin=chance(.6), vpName=pick(["H₁","V","Π₁"]);
+  if(state.construction||vpCoin){
     faint(.65,()=>{
       pts.forEach((p,i)=>{
         if(i%2===0){
@@ -708,10 +750,12 @@ function genProjection(bx,by,bw,bh){
         }
       });
     });
-    pointDot(vp.x,vp.y); label(vp.x,vp.y,pick(["H₁","V","Π₁"]));
+    pointDot(vp.x,vp.y); label(vp.x,vp.y,vpName);
   }
-  // 点与标注
-  pts.forEach(p=>{ if(chance(.3+dens*.55)){ pointDot(p.x,p.y); label(p.x,p.y,p.lb); } });
+  // 点与标注：镜像的两点同时出现
+  pts.forEach((p,i)=>{
+    if(coinDot[Math.min(i,(m-i)%m)]<.3+dens*.55){ pointDot(p.x,p.y); label(p.x,p.y,lbs[i]); }
+  });
   // 轴上刻度
   if(state.labels&&!suppressLabels){
     faint(.7,()=>{
@@ -720,13 +764,15 @@ function genProjection(bx,by,bw,bh){
       });
     });
   }
+  return true;
 }
 
 /* ============================================================
    生成器 6：黄金螺旋（斐波那契矩形分割）
-   黄金矩形按 1/φ 递归切成正方形序列，
-   每个正方形内接四分之一圆弧，连成黄金螺旋；
-   可选对角线、细分网格、内切圆、斐波那契数标注
+   黄金矩形按 1/φ 递归切成正方形序列，每个正方形内接四分之一圆弧，
+   首尾相接连成黄金螺旋。弧 / 弦的取舍对整条螺旋统一决定，螺旋不会断开；
+   两条辅助对角线取“外框”和“切掉第一个正方形后的余下矩形”的对角线，
+   它们互相垂直并交于螺旋的极点
 ============================================================ */
 function genFibonacci(bx,by,bw,bh){
   const comp=state.complexity, dens=state.density/12, curv=state.curvature;
@@ -735,96 +781,94 @@ function genFibonacci(bx,by,bw,bh){
   if(bw>=bh){ rh=bh; rw=bh*PHI; if(rw>bw){rw=bw;rh=bw/PHI;} }
   else{ rw=bw; rh=bw*PHI; if(rh>bh){rh=bh;rw=bh/PHI;} }
   rx=bx+(bw-rw)/2; ry=by+(bh-rh)/2;
-  // 主外框
+  const flipH=chance(.5), flipV=chance(.5);
+  const rcx=rx+rw/2, rcy=ry+rh/2, notes=[];
+  T.save();
+  T.translate(rcx,rcy); T.scale(flipH?-1:1,flipV?-1:1); T.translate(-rcx,-rcy);
   T.strokeRect(rx,ry,rw,rh);
-  // 递归分割：每层切下一个正方形，记录正方形与切分方向
-  // dir: 0=正方形在左,1=下,2=右,3=上（顺时针旋转）
+  // 递归分割：dir 0=切左,1=切上,2=切右,3=切下。多切几十层只为求出极点位置
   const levels=Math.max(4,Math.min(14,3+comp));
-  const squares=[];              // {x,y,s,dir}
+  const squares=[];
   let x=rx,y=ry,w=rw,h=rh;
-  let dir = w>=h ? 0 : 1;        // 横放先切左，竖放先切下
-  for(let i=0;i<levels;i++){
+  let dir = w>=h ? 0 : 1;
+  for(let i=0;i<48;i++){
     const s=Math.min(w,h);
-    if(s<2) break;
     let sq;
     if(dir===0){ sq={x:x,y:y,s:s,dir:dir}; x+=s; w-=s; }
     else if(dir===1){ sq={x:x,y:y,s:s,dir:dir}; y+=s; h-=s; }
     else if(dir===2){ sq={x:x+w-s,y:y,s:s,dir:dir}; w-=s; }
     else{ sq={x:x,y:y+h-s,s:s,dir:dir}; h-=s; }
-    squares.push(sq);
+    if(i<levels&&s>=2) squares.push(sq);
     dir=(dir+1)%4;
-    if(Math.min(w,h)<Math.min(rw,rh)*0.004) break;
   }
-  // 正方形分割线（构造层）：只跳过与外框完全重合的第一个正方形
+  const pole=[x+w/2,y+h/2];
+  // 正方形分割线：前面清晰、深处渐淡
   squares.forEach((sq,i)=>{
-    if(i===0) return;                       // 第一个是外框本身
-    T.save(); T.globalAlpha=i<4?0.9:0.55;   // 前面清晰、深处渐淡
+    T.save(); T.globalAlpha=i<4?0.9:0.55;
     T.strokeRect(sq.x,sq.y,sq.s,sq.s);
     T.restore();
   });
-  // 内接元素：四分之一弧 / 内切圆 / 弦，曲率控制
-  // 圆心 = 「切割边对面的角」（验证过的黄金螺旋映射），端点 = 与圆心等距的两角，
-  // 弧必然落在本正方形内且与相邻弧首尾相接 → 连续黄金螺旋
-  const centerMap={0:[1,1],1:[0,1],2:[0,0],3:[1,0]};  // dir→圆心角(边长系数)
+  // 曲率决定整条螺旋的画法：低 → 只画弦；中 → 弧为主、弦为辅；高 → 只画弧
+  const showArc=curv>=0.25, showChord=curv<0.6;
+  const centerMap={0:[1,1],1:[0,1],2:[0,0],3:[1,0]};  // dir→圆心所在的角(边长系数)
+  const fibs=[1,1]; while(fibs.length<squares.length) fibs.push(fibs[fibs.length-1]+fibs[fibs.length-2]);
+  const unit=Math.min(rw,rh);
   squares.forEach((sq,i)=>{
     const s=sq.s;
     if(s<4) return;
     const X=sq.x, Y=sq.y;
     const[fx,fy]=centerMap[sq.dir];
     const center=[X+fx*s, Y+fy*s];
-    const corners=[[X,Y],[X+s,Y],[X,Y+s],[X+s,Y+s]];
-    const ends=corners.filter(c=>Math.abs(Math.hypot(c[0]-center[0],c[1]-center[1])-s)<Math.max(1,s*0.01));
-    if(ends.length!==2) return;
-    const[c1,c2]=ends;
+    // 弧的两个端点 = 与圆心相邻的两个角
+    const c1=[X+(1-fx)*s, Y+fy*s], c2=[X+fx*s, Y+(1-fy)*s];
     const a1=Math.atan2(c1[1]-center[1],c1[0]-center[0]);
-    const a2=Math.atan2(c2[1]-center[1],c2[0]-center[0]);
-    let sweep=a2-a1;
+    let sweep=Math.atan2(c2[1]-center[1],c2[0]-center[0])-a1;
     while(sweep>Math.PI) sweep-=TAU;
     while(sweep<-Math.PI) sweep+=TAU;
-    const aEnd=a1+sweep;
-    if(chance(0.15+curv*0.85)){
-      jarc(center[0],center[1],s,a1,aEnd);            // 高曲率：四分之一圆弧（连成螺旋）
-    }else{
-      jline(c1[0],c1[1],c2[0],c2[1]);                 // 低曲率：弦替代
-    }
-    // 疏密驱动附加元素：内切圆、对角线、构造点
-    if(s>Math.min(rw,rh)*0.02){
-      if(chance(dens*0.45)){ faint(.8,()=>jcircle(sq.x+s/2,sq.y+s/2,s/2)); }   // 内切圆
-      if(state.construction&&chance(dens*0.5)){
-        faint(.35,()=>{
-          if(sq.dir%2===0){ jline(sq.x,sq.y,sq.x+s,sq.y+s); }
-          else{ jline(sq.x+s,sq.y,sq.x,sq.y+s); }
-          pointDot(sq.x+s/2,sq.y+s/2);
-        });
-      }
-      // 大正方形的 φ 细分网格
-      if(i<3&&chance(dens*0.6)){
-        faint(.3,()=>{
-          const f=1/PHI;
-          jline(sq.x+s*f,sq.y,sq.x+s*f,sq.y+s);
-          jline(sq.x,sq.y+s*f,sq.x+s,sq.y+s*f);
-        });
-      }
-      // 斐波那契数标注
-      if(i<8&&chance(.4+dens*.5)){
-        const fib=[1,1,2,3,5,8,13,21][i]||"";
-        faint(.6,()=>label(sq.x+s/2,sq.y+s/2,String(fib),4));
-      }
+    if(showArc) jarc(center[0],center[1],s,a1,a1+sweep);
+    if(showChord){ const go=()=>jline(c1[0],c1[1],c2[0],c2[1]); if(showArc) faint(.45,go); else go(); }
+    // 疏密驱动附加元素：从最大的正方形起，依次加内切圆、对角线、φ 细分、斐波那契数
+    if(s>unit*0.02){
+      if(i<Math.round(dens*5)) faint(.8,()=>jcircle(X+s/2,Y+s/2,s/2));
+      if(state.construction&&i<Math.round(dens*7)) faint(.35,()=>{
+        if(sq.dir%2===0){ jline(X,Y,X+s,Y+s); }
+        else{ jline(X+s,Y,X,Y+s); }
+        pointDot(X+s/2,Y+s/2);
+      });
+      if(i<Math.min(3,Math.round(dens*4))) faint(.3,()=>{
+        jline(X+s*G1,Y,X+s*G1,Y+s);
+        jline(X,Y+s*G1,X+s,Y+s*G1);
+      });
+      if(i<8) notes.push([X+s/2,Y+s/2,String(fibs[squares.length-1-i])]);   // 最大的正方形对应最大的数
     }
   });
-  // 主对角线（叠加大圆与对角线的经典构图）
-  if(state.construction) faint(.28,()=>{
-    jline(rx,ry,rx+rw,ry+rh);
-    if(state.arrows) arrowHead(rx+rw,ry+rh,Math.atan2(rh,rw),10+state.lineWidth*2);
-    if(chance(.5)) jline(rx,ry+rh,rx+rw,ry);
-  });
-  // 黄金比例标注
+  // 过极点的两条对角线
+  if(state.construction&&squares.length){
+    const through=(ax,ay,aw,ah)=>{
+      // 矩形的两条对角线里，取经过极点的那一条
+      const off=(x1,y1,x2,y2)=>Math.abs((x2-x1)*(pole[1]-y1)-(y2-y1)*(pole[0]-x1));
+      return off(ax,ay,ax+aw,ay+ah)<=off(ax,ay+ah,ax+aw,ay)?[ax,ay,ax+aw,ay+ah]:[ax,ay+ah,ax+aw,ay];
+    };
+    const s0=squares[0].s;
+    const d1=through(rx,ry,rw,rh);
+    const d2=rw>=rh?through(rx+s0,ry,rw-s0,rh):through(rx,ry+s0,rw,rh-s0);
+    faint(.28,()=>{
+      jline(d1[0],d1[1],d1[2],d1[3]);
+      jline(d2[0],d2[1],d2[2],d2[3]);
+      pointDot(pole[0],pole[1]);
+    });
+  }
+  T.restore();
+  notes.forEach(([nx,ny,t])=>faint(.6,()=>label(flipH?2*rcx-nx:nx,flipV?2*rcy-ny:ny,t,4)));
+  // 边长标注：长边 φ、短边 1
   if(state.labels&&!suppressLabels){
     T.save(); T.font=`${Math.round(Math.min(W,H)*0.015)}px Menlo,monospace`;
-    T.fillText("1",rx+rw-24,ry-8);
-    T.fillText("φ",rx+rw/2-8,ry+rh+20);
+    const wide=rw>=rh;
+    T.fillText(wide?"φ":"1",rx+rw/2-6,ry+rh+22);
+    T.fillText(wide?"1":"φ",rx+rw+8,ry+rh/2+6);
     T.restore();
   }
+  return false;
 }
 
 /* ============================================================
@@ -924,15 +968,16 @@ function runGenerators(bx,by,bw,bh){
   let mode=state.mode;
   if(mode==="mix"){
     const keys=Object.keys(GENS);
-    GENS[pick(keys)](bx,by,bw,bh);
-    if(state.symmetry===0&&chance(.4)){
+    const first=pick(keys), layered=chance(.4), second=pick(keys);
+    let bilateral=GENS[first](bx,by,bw,bh);
+    if(state.symmetry===0&&layered){
       T.save(); T.globalAlpha=0.4;             // 第二层淡化为陪衬
-      GENS[pick(keys)](bx,by,bw,bh);
+      bilateral=GENS[second](bx,by,bw,bh)&&bilateral;
       T.restore();
     }
-  }else{
-    GENS[mode](bx,by,bw,bh);
+    return bilateral;
   }
+  return GENS[mode](bx,by,bw,bh);
 }
 
 function drawScene(target,scaleFactor){
@@ -942,32 +987,38 @@ function drawScene(target,scaleFactor){
   T.fillStyle=fg(); T.strokeStyle=fg();
   T.lineWidth=state.lineWidth*(W/1600);
   T.lineCap="round"; T.lineJoin="round";
-  suppressLabels=state.symmetry>=1;
   const m=state.margin*Math.min(W,H);
   const rot=state.rotation*Math.PI/180;
   const sym=state.symmetry;
-  function pass(angle,mirror,alpha){
-    reseed(seed);                            // 每个副本严格一致
+  // 旋转对称在居中的正方形里构图，转过去的副本才不会被画幅裁掉
+  let bx=m, by=m, bw=W-2*m, bh=H-2*m;
+  if(sym>=2){ const S=Math.min(bw,bh); bx=(W-S)/2; by=(H-S)/2; bw=bh=S; }
+  // 每个副本都用同一个种子重画、同一个透明度：副本之间严格全等，对称才成立
+  function pass(angle,mx,my,alpha,labels){
+    reseed(seed);
+    suppressLabels=!labels;
     T.save();
     T.globalAlpha=alpha;
     T.translate(W/2,H/2); T.rotate(angle);
-    if(mirror) T.scale(-1,1);
+    if(mx||my) T.scale(mx?-1:1,my?-1:1);
     T.translate(-W/2,-H/2);
-    runGenerators(m,m,W-2*m,H-2*m);
+    const bilateral=runGenerators(bx,by,bw,bh);
     T.restore();
+    return bilateral;
   }
   if(sym===0){
-    pass(rot,false,1);
+    pass(rot,false,false,1,true);
   }else if(sym===1){
-    pass(rot,false,1);
-    pass(rot,true,0.85);
+    // 镜像：本身已左右对称的构图改做上下镜像，否则做左右镜像
+    const bilateral=pass(rot,false,false,1,true);
+    pass(rot,!bilateral,bilateral,1,false);
   }else{
-    // 多副本对称：份数越多透明度越低，避免叠成一团
     const n=sym===2?4:sym===3?6:8;
-    const aRot=Math.max(0.32,1.6/n);
-    for(let k=0;k<n;k++) pass(rot+k*TAU/n,false,k===0?1:aRot);
-    if(sym>=3) for(let k=0;k<n;k++) pass(rot+(k+0.5)*TAU/n,true,aRot*0.5);
+    const a=n===4?0.8:n===6?0.6:0.5;           // 份数越多整体越淡，但各份一致
+    for(let k=0;k<n;k++) pass(rot+k*TAU/n,false,false,a,false);
+    if(sym>=3) for(let k=0;k<n;k++) pass(rot+(k+0.5)*TAU/n,true,false,a,false);
   }
+  suppressLabels=false;
 }
 
 function render(){

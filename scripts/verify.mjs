@@ -93,6 +93,7 @@ function checkTools() {
     if (!['draft', 'review', 'ready', 'published'].includes(meta.status)) fail(`tools/${slug}/tool.json`, 'status 无效');
     if (!/^\d+\.\d+\.\d+$/.test(meta.version ?? '')) fail(`tools/${slug}/tool.json`, 'version 无效');
     for (const key of ['created', 'updated']) if (!/^\d{4}-\d{2}-\d{2}$/.test(meta[key] ?? '') || Number.isNaN(Date.parse(meta[key]))) fail(`tools/${slug}/tool.json`, `${key} 无效`);
+    if (meta.category !== undefined && !['tool', 'inspiration', 'idea'].includes(meta.category)) fail(`tools/${slug}/tool.json`, 'category 无效');
     if (meta.status === 'published' !== slugs.includes(slug)) fail(`tools/${slug}/tool.json`, '发布状态与索引不一致');
     if (meta.cover !== undefined && (typeof meta.cover !== 'string' || !/^(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.(png|jpe?g|webp|svg|avif)$/i.test(meta.cover) || meta.cover.includes('..') || !fs.existsSync(path.join(toolsDir, slug, meta.cover)) || !fs.statSync(path.join(toolsDir, slug, meta.cover)).isFile())) fail(`tools/${slug}/tool.json`, 'cover 必须为工具目录内存在的图片文件');
   }
